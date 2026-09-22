@@ -1749,6 +1749,14 @@ export default function App() {
           <Settings2 size={14} />
         </button>
       )}
+      <a
+        className="icp-record"
+        href="https://beian.miit.gov.cn/"
+        target="_blank"
+        rel="noreferrer"
+      >
+        苏ICP备2026071666号
+      </a>
     </div>
   );
 }

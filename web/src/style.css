@@ -605,6 +605,20 @@ svg {
   color: #6b6172;
   letter-spacing: 1.5px;
 }
+.icp-record {
+  position: fixed;
+  z-index: 24;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  color: #8e818f;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  transition: color 0.2s;
+}
+.icp-record:hover {
+  color: var(--accent);
+}
 .agent-launch {
   display: flex;
   align-items: center;
@@ -2215,6 +2229,10 @@ svg {
   }
 }
 @media (max-width: 650px) {
+  .icp-record {
+    bottom: 7px;
+    font-size: 9px;
+  }
   .station {
     min-height: 700px;
   }
