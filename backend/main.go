@@ -22,7 +22,13 @@ import (
 	"time"
 )
 
-type config struct{ Addr, Data, Static, SiteURL, ImportDir, AdminKey, QQID, QQSecret, QQAdmin, DeepKey, DeepURL, Model string }
+type config struct {
+	Addr, Data, Static, SiteURL, ImportDir, AdminKey string
+	QQID, QQSecret, QQAdmin                          string
+	DeepKey, DeepURL, Model                          string
+	SMTPHost, SMTPPort, SMTPUser, SMTPPass, SMTPFrom string
+	NotifyEmail                                      string
+}
 type server struct {
 	cfg        config
 	store      *store
@@ -51,7 +57,26 @@ func randomID() string {
 }
 func hash(s string) string { v := sha256.Sum256([]byte(s)); return hex.EncodeToString(v[:]) }
 func main() {
-	c := config{Addr: env("PANPAN_ADDR", "127.0.0.1:18080"), Data: env("PANPAN_DATA", ".data"), Static: env("PANPAN_STATIC", "frontend/dist"), ImportDir: os.Getenv("PANPAN_IMPORT_DIR"), SiteURL: strings.TrimRight(env("PANPAN_SITE_URL", "http://127.0.0.1:18080"), "/"), AdminKey: os.Getenv("PANPAN_ADMIN_KEY"), QQID: os.Getenv("QQ_APP_ID"), QQSecret: os.Getenv("QQ_APP_SECRET"), QQAdmin: os.Getenv("QQ_ADMIN_OPENID"), DeepKey: os.Getenv("DEEPSEEK_API_KEY"), DeepURL: strings.TrimRight(env("DEEPSEEK_BASE_URL", "https://api.deepseek.com"), "/"), Model: env("DEEPSEEK_MODEL", "deepseek-flash")}
+	c := config{
+		Addr:        env("PANPAN_ADDR", "127.0.0.1:18080"),
+		Data:        env("PANPAN_DATA", ".data"),
+		Static:      env("PANPAN_STATIC", "frontend/dist"),
+		ImportDir:   os.Getenv("PANPAN_IMPORT_DIR"),
+		SiteURL:     strings.TrimRight(env("PANPAN_SITE_URL", "http://127.0.0.1:18080"), "/"),
+		AdminKey:    os.Getenv("PANPAN_ADMIN_KEY"),
+		QQID:        os.Getenv("QQ_APP_ID"),
+		QQSecret:    os.Getenv("QQ_APP_SECRET"),
+		QQAdmin:     os.Getenv("QQ_ADMIN_OPENID"),
+		DeepKey:     os.Getenv("DEEPSEEK_API_KEY"),
+		DeepURL:     strings.TrimRight(env("DEEPSEEK_BASE_URL", "https://api.deepseek.com"), "/"),
+		Model:       env("DEEPSEEK_MODEL", "deepseek-flash"),
+		SMTPHost:    env("SMTP_HOST", "smtp.qq.com"),
+		SMTPPort:    env("SMTP_PORT", "465"),
+		SMTPUser:    os.Getenv("SMTP_USER"),
+		SMTPPass:    os.Getenv("SMTP_PASS"),
+		SMTPFrom:    os.Getenv("SMTP_FROM"),
+		NotifyEmail: env("NOTIFY_EMAIL", "664945264@qq.com"),
+	}
 	if err := os.MkdirAll(c.Data, 0700); err != nil {
 		log.Fatal(err)
 	}
@@ -167,6 +192,8 @@ func (s *server) routes() http.Handler {
 	m.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, map[string]any{"qqEnabled": s.cfg.QQID != "" && s.cfg.QQSecret != "", "agentMode": map[bool]string{true: "deepseek", false: "local"}[s.cfg.DeepKey != ""], "model": s.cfg.Model})
 	})
+	m.HandleFunc("GET /api/stats", s.siteStats)
+	m.HandleFunc("POST /api/visit", s.recordVisit)
 	m.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, s.user(r)) })
 	m.HandleFunc("POST /api/me/avatar", s.uploadAvatar)
 	m.HandleFunc("DELETE /api/me/avatar", s.resetAvatar)
@@ -186,6 +213,8 @@ func (s *server) routes() http.Handler {
 	m.HandleFunc("POST /api/entries/{id}/replies", s.reply)
 	m.HandleFunc("POST /api/entries/{id}/like", s.like)
 	m.HandleFunc("GET /api/admin", s.adminData)
+	m.HandleFunc("POST /api/admin/users/{id}/ban", s.setUserBan)
+	m.HandleFunc("POST /api/admin/test-email", s.testEmail)
 	m.HandleFunc("POST /api/agent", s.agent)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "接口不存在") })
 	root := http.FileServer(http.Dir(s.cfg.Static))

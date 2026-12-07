@@ -29,6 +29,30 @@ export type SiteConfig = {
   agentMode: "local" | "deepseek";
   model: string;
 };
+export type SiteStats = {
+  members: number;
+  visits: number;
+};
+export type AdminUser = {
+  id: string;
+  name: string;
+  avatar: string;
+  role: string;
+  banned: boolean;
+  created: string;
+  entryCount: number;
+  replyCount: number;
+};
+export type AdminData = {
+  entries: Entry[];
+  users: AdminUser[];
+  calls: number;
+  tokens: number;
+  members: number;
+  visits: number;
+  smtpConfigured: boolean;
+  notifyEmail: string;
+};
 export type Draft = {
   id?: string;
   kind: "article" | "thread";

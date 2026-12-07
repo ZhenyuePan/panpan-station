@@ -490,3 +490,53 @@ func TestAvatarUploadServeAndReset(t *testing.T) {
 	status(t, del, 200)
 	status(t, request(s, "GET", u.Avatar, "", nil), 404)
 }
+
+func TestSiteStatsAndVisitCounter(t *testing.T) {
+	s := testServer(t)
+	w := request(s, "GET", "/api/stats", "", nil)
+	status(t, w, 200)
+	if !strings.Contains(w.Body.String(), `"visits":0`) || !strings.Contains(w.Body.String(), `"members":1`) {
+		t.Fatalf("unexpected initial stats: %s", w.Body.String())
+	}
+	v := request(s, "POST", "/api/visit", "{}", nil)
+	status(t, v, 200)
+	if !strings.Contains(v.Body.String(), `"visits":1`) {
+		t.Fatalf("visit did not increment: %s", v.Body.String())
+	}
+}
+
+func TestAdminUserListAndBanFlow(t *testing.T) {
+	s := testServer(t)
+	admin := login(t, s)
+
+	// Register a regular member
+	reg := request(s, "POST", "/api/auth/register", `{"username":"spammer","password":"password123"}`, nil)
+	status(t, reg, 201)
+	var u user
+	_ = json.Unmarshal(reg.Body.Bytes(), &u)
+	memberCookie := reg.Result().Cookies()[0]
+
+	// Admin dashboard lists all users
+	adm := request(s, "GET", "/api/admin", "", admin)
+	status(t, adm, 200)
+	if !strings.Contains(adm.Body.String(), `"name":"spammer"`) || !strings.Contains(adm.Body.String(), `"visits":`) {
+		t.Fatalf("missing user list or stats in /api/admin: %s", adm.Body.String())
+	}
+
+	// Non-admin cannot ban
+	status(t, request(s, "POST", "/api/admin/users/"+u.ID+"/ban", `{"banned":true}`, memberCookie), 403)
+	// Cannot ban owner
+	status(t, request(s, "POST", "/api/admin/users/owner/ban", `{"banned":true}`, admin), 400)
+
+	// Ban kicks out existing session immediately and blocks re-login
+	status(t, request(s, "POST", "/api/admin/users/"+u.ID+"/ban", `{"banned":true}`, admin), 200)
+	me := request(s, "GET", "/api/me", "", memberCookie)
+	if strings.TrimSpace(me.Body.String()) != "null" {
+		t.Fatalf("banned user session still active: %s", me.Body.String())
+	}
+	status(t, request(s, "POST", "/api/auth/login", `{"username":"spammer","password":"password123"}`, nil), 403)
+
+	// Unban allows login again
+	status(t, request(s, "POST", "/api/admin/users/"+u.ID+"/ban", `{"banned":false}`, admin), 200)
+	status(t, request(s, "POST", "/api/auth/login", `{"username":"spammer","password":"password123"}`, nil), 200)
+}

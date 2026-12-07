@@ -9,7 +9,17 @@ import {
 import type { FormEvent } from "react";
 import { Check } from "lucide-react";
 import { api } from "./types";
-import type { Draft, Entry, Reply, Section, SiteConfig, User } from "./types";
+import type {
+  AdminData,
+  AdminUser,
+  Draft,
+  Entry,
+  Reply,
+  Section,
+  SiteConfig,
+  SiteStats,
+  User,
+} from "./types";
 import HomeView from "./views/Home";
 import Navbar, { navItems } from "./components/Navbar";
 import Footer from "./components/Footer";
@@ -94,11 +104,8 @@ export default function App() {
   const [editorError, setEditorError] = useState("");
   const [preview, setPreview] = useState(false);
   const [savedLocal, setSavedLocal] = useState(false);
-  const [admin, setAdmin] = useState<{
-    entries: Entry[];
-    calls: number;
-    tokens: number;
-  } | null>(null);
+  const [stats, setStats] = useState<SiteStats | null>(null);
+  const [admin, setAdmin] = useState<AdminData | null>(null);
   const [adminError, setAdminError] = useState("");
   const [reply, setReply] = useState("");
   const [replyError, setReplyError] = useState("");
@@ -174,16 +181,33 @@ export default function App() {
   const refreshAdmin = useCallback(async () => {
     setAdminError("");
     try {
-      setAdmin(await api("/admin"));
+      setAdmin(await api<AdminData>("/admin"));
     } catch (e) {
       setAdminError((e as Error).message);
     }
   }, []);
 
+  const refreshStats = useCallback(async () => {
+    try {
+      setStats(await api<SiteStats>("/stats"));
+    } catch {
+      /* non-fatal */
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
+    const visitedKey = "panpan-visited";
+    if (!sessionStorage.getItem(visitedKey)) {
+      sessionStorage.setItem(visitedKey, "1");
+      api<SiteStats>("/visit", { method: "POST", body: "{}" })
+        .then(setStats)
+        .catch(() => void refreshStats());
+    } else {
+      void refreshStats();
+    }
     return () => chatController.current?.abort();
-  }, [refresh]);
+  }, [refresh, refreshStats]);
 
   useEffect(() => {
     if (entryId) void getDetail(entryId);
@@ -375,6 +399,7 @@ export default function App() {
       setToast(
         mode === "register" ? `欢迎加入小站，${u.name}` : `欢迎回来，${u.name}`,
       );
+      if (mode === "register") void refreshStats();
     } catch (e) {
       setLoginError((e as Error).message);
     } finally {
@@ -448,6 +473,44 @@ export default function App() {
       setToast("内容已移出站点");
     } catch (e) {
       setToast((e as Error).message);
+    }
+  }
+
+  async function toggleBan(target: AdminUser) {
+    const nextBanned = !target.banned;
+    const prompt = nextBanned
+      ? `确定要封禁用户「${target.name}」吗？封禁后将立刻踢下线且无法再登录。`
+      : `确定要解封用户「${target.name}」吗？`;
+    if (!confirm(prompt)) return;
+    setWorking(true);
+    try {
+      await api("/admin/users/" + encodeURIComponent(target.id) + "/ban", {
+        method: "POST",
+        body: JSON.stringify({ banned: nextBanned }),
+      });
+      await refreshAdmin();
+      setToast(
+        nextBanned ? `已封禁「${target.name}」` : `已解封「${target.name}」`,
+      );
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function sendTestEmail() {
+    setWorking(true);
+    try {
+      const res = await api<{ ok: boolean; to: string }>("/admin/test-email", {
+        method: "POST",
+        body: "{}",
+      });
+      setToast(`测试邮件已发送到 ${res.to}`);
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setWorking(false);
     }
   }
 
@@ -624,6 +687,7 @@ export default function App() {
               onChat={openChat}
               reduced={reduced}
               onRevealed={setHomeRevealed}
+              stats={stats}
             />
           ) : section === "blog" ? (
             <Blog
@@ -670,12 +734,15 @@ export default function App() {
               onOpen={openEntry}
               onEdit={(e) => startDraft(e.kind, e)}
               onRemove={(e) => void removeEntry(e)}
+              onToggleBan={(u) => void toggleBan(u)}
+              onTestEmail={() => void sendTestEmail()}
+              working={working}
             />
           )}
         </Suspense>
       </div>
 
-      {section !== "home" && <Footer onNavigate={navigate} />}
+      {section !== "home" && <Footer onNavigate={navigate} stats={stats} />}
 
       {!chatOpen && (!!entryId || section !== "home" || homeRevealed) && (
         <button

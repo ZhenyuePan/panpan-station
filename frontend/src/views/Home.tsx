@@ -5,7 +5,7 @@ import WaveCurtain from "@/components/p3r/WaveCurtain";
 import ScrollCue from "@/components/p3r/ScrollCue";
 import Footer from "@/components/Footer";
 import { cn, excerpt } from "@/lib/utils";
-import type { Entry, Section } from "@/types";
+import type { Entry, Section, SiteStats } from "@/types";
 
 const urlSkip =
   new URLSearchParams(location.search).get("skip_intro") === "true";
@@ -33,6 +33,7 @@ export default function Home({
   onChat,
   reduced,
   onRevealed,
+  stats,
 }: {
   entries: Entry[];
   threads: Entry[];
@@ -42,6 +43,7 @@ export default function Home({
   onChat: (prompt?: string) => void;
   reduced: boolean;
   onRevealed: (v: boolean) => void;
+  stats?: SiteStats | null;
 }) {
   const [skipIntro] = useState(() => urlSkip || introPlayed);
   const introRef = useRef<HTMLVideoElement>(null);
@@ -503,7 +505,7 @@ export default function Home({
               </div>
             </section>
 
-            <Footer onNavigate={navigate} />
+            <Footer onNavigate={navigate} stats={stats} />
           </>
         )}
       </div>

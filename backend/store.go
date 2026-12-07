@@ -31,6 +31,17 @@ type entry struct {
 	ReplyCount   int    `json:"replyCount"`
 	Liked        bool   `json:"liked"`
 }
+type adminUser struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Avatar     string `json:"avatar"`
+	Role       string `json:"role"`
+	Banned     bool   `json:"banned"`
+	Created    string `json:"created"`
+	EntryCount int    `json:"entryCount"`
+	ReplyCount int    `json:"replyCount"`
+}
+
 type reply struct {
 	ID           string `json:"id"`
 	Body         string `json:"body"`
@@ -46,7 +57,7 @@ func openStore(path string) (*store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
- CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '',role TEXT NOT NULL DEFAULT 'member');
+ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '',role TEXT NOT NULL DEFAULT 'member',banned INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS credentials(username TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id),pass_hash TEXT NOT NULL,created TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS oauth_states(token TEXT PRIMARY KEY,expires INTEGER NOT NULL);
@@ -54,10 +65,16 @@ func openStore(path string) (*store, error) {
  CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY,entry_id TEXT NOT NULL REFERENCES entries(id),author_id TEXT NOT NULL REFERENCES users(id),body TEXT NOT NULL,created TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS likes(entry_id TEXT NOT NULL REFERENCES entries(id),user_id TEXT NOT NULL REFERENCES users(id),PRIMARY KEY(entry_id,user_id));
  CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,model TEXT NOT NULL,tokens INTEGER NOT NULL,created TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS site_stats(key TEXT PRIMARY KEY,value INTEGER NOT NULL DEFAULT 0);
  CREATE INDEX IF NOT EXISTS entries_lookup ON entries(kind,status,created);
  CREATE INDEX IF NOT EXISTS reply_lookup ON replies(entry_id,created);
  CREATE INDEX IF NOT EXISTS usage_actor ON usage(actor,created);
- INSERT OR IGNORE INTO users(id,name,role) VALUES('owner','潘潘','admin');`); err != nil {
+ INSERT OR IGNORE INTO users(id,name,role) VALUES('owner','潘潘','admin');
+ INSERT OR IGNORE INTO site_stats(key,value) VALUES('visits',0);`); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err = ensureColumn(db, "users", "banned", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -240,6 +257,9 @@ func (s *server) createEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	e.Author = u.Name
 	e.AuthorAvatar = u.Avatar
+	if e.Kind == "thread" && e.Status == "published" {
+		go s.notifyNewThread(e)
+	}
 	respond(w, 201, e)
 }
 func (s *server) updateEntry(w http.ResponseWriter, r *http.Request) {
@@ -381,6 +401,102 @@ func (s *server) like(w http.ResponseWriter, r *http.Request) {
 	}
 	respond(w, 200, map[string]bool{"liked": liked})
 }
+func ensureColumn(db *sql.DB, table, column, def string) error {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	_, err = db.Exec("ALTER TABLE " + table + " ADD COLUMN " + column + " " + def)
+	return err
+}
+
+func (s *server) readSiteStats() (members, visits int) {
+	_ = s.store.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&members)
+	_ = s.store.db.QueryRow("SELECT value FROM site_stats WHERE key='visits'").Scan(&visits)
+	return members, visits
+}
+
+func (s *server) siteStats(w http.ResponseWriter, r *http.Request) {
+	members, visits := s.readSiteStats()
+	respond(w, 200, map[string]int{"members": members, "visits": visits})
+}
+
+func (s *server) recordVisit(w http.ResponseWriter, r *http.Request) {
+	if s.rate("visit:"+ip(r), 30, time.Hour) {
+		_, _ = s.store.db.Exec("UPDATE site_stats SET value=value+1 WHERE key='visits'")
+	}
+	members, visits := s.readSiteStats()
+	respond(w, 200, map[string]int{"members": members, "visits": visits})
+}
+
+func (s *server) setUserBan(w http.ResponseWriter, r *http.Request) {
+	admin := s.require(w, r, true)
+	if admin == nil {
+		return
+	}
+	targetID := r.PathValue("id")
+	if targetID == "" || targetID == "owner" || targetID == admin.ID {
+		fail(w, 400, "无法封禁站长账号")
+		return
+	}
+	var role string
+	if err := s.store.db.QueryRow("SELECT role FROM users WHERE id=?", targetID).Scan(&role); err != nil {
+		if err == sql.ErrNoRows {
+			fail(w, 404, "用户不存在")
+			return
+		}
+		s.dbError(w, err)
+		return
+	}
+	if role == "admin" {
+		fail(w, 400, "无法封禁管理员账号")
+		return
+	}
+	var in struct {
+		Banned bool `json:"banned"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	flag := 0
+	if in.Banned {
+		flag = 1
+	}
+	tx, err := s.store.db.Begin()
+	if err != nil {
+		s.dbError(w, err)
+		return
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("UPDATE users SET banned=? WHERE id=?", flag, targetID); err != nil {
+		s.dbError(w, err)
+		return
+	}
+	if in.Banned {
+		if _, err := tx.Exec("DELETE FROM sessions WHERE user_id=?", targetID); err != nil {
+			s.dbError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.dbError(w, err)
+		return
+	}
+	respond(w, 200, map[string]any{"id": targetID, "banned": in.Banned})
+}
+
 func (s *server) adminData(w http.ResponseWriter, r *http.Request) {
 	if s.require(w, r, true) == nil {
 		return
@@ -390,10 +506,45 @@ func (s *server) adminData(w http.ResponseWriter, r *http.Request) {
 		s.dbError(w, err)
 		return
 	}
-	var calls, tokens, members int
+	var calls, tokens int
 	_ = s.store.db.QueryRow("SELECT COUNT(*),COALESCE(SUM(tokens),0) FROM usage").Scan(&calls, &tokens)
-	_ = s.store.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&members)
-	respond(w, 200, map[string]any{"entries": es, "calls": calls, "tokens": tokens, "members": members})
+	members, visits := s.readSiteStats()
+
+	rows, err := s.store.db.Query(`
+		SELECT u.id, u.name, u.avatar, u.role, u.banned,
+		       COALESCE(c.created, ''),
+		       (SELECT COUNT(*) FROM entries e WHERE e.author_id=u.id AND e.status!='deleted'),
+		       (SELECT COUNT(*) FROM replies rp WHERE rp.author_id=u.id)
+		FROM users u
+		LEFT JOIN credentials c ON c.user_id=u.id
+		ORDER BY CASE WHEN u.role='admin' THEN 0 ELSE 1 END, COALESCE(c.created, '') DESC, u.id ASC
+		LIMIT 200`)
+	if err != nil {
+		s.dbError(w, err)
+		return
+	}
+	defer rows.Close()
+	users := []adminUser{}
+	for rows.Next() {
+		var u adminUser
+		var banned int
+		if err := rows.Scan(&u.ID, &u.Name, &u.Avatar, &u.Role, &banned, &u.Created, &u.EntryCount, &u.ReplyCount); err != nil {
+			s.dbError(w, err)
+			return
+		}
+		u.Banned = banned != 0
+		users = append(users, u)
+	}
+	respond(w, 200, map[string]any{
+		"entries":        es,
+		"users":          users,
+		"calls":          calls,
+		"tokens":         tokens,
+		"members":        members,
+		"visits":         visits,
+		"smtpConfigured": s.smtpConfigured(),
+		"notifyEmail":    s.cfg.NotifyEmail,
+	})
 }
 func (st *store) seed() error {
 	now := time.Now().UTC()

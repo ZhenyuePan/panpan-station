@@ -1,19 +1,21 @@
-import { Github } from "lucide-react";
+import { Eye, Github, Users } from "lucide-react";
 import { navItems } from "./Navbar";
-import type { Section } from "@/types";
+import type { Section, SiteStats } from "@/types";
 
 // One footer for every view (home included): same width, same centred
 // alignment, no wave edge.
 export default function Footer({
   onNavigate,
+  stats,
 }: {
   onNavigate: (s: Section) => void;
+  stats?: SiteStats | null;
 }) {
   return (
     <footer className="relative z-10 w-full border-t border-tide-200 bg-white text-center text-gray-600">
       <div className="mx-auto max-w-5xl px-6 py-8">
         <nav
-          className="mb-5 flex flex-wrap justify-center gap-x-6 gap-y-2"
+          className="mb-4 flex flex-wrap justify-center gap-x-6 gap-y-2"
           aria-label="页脚导航"
         >
           {navItems.map((n) => (
@@ -35,6 +37,31 @@ export default function Footer({
             GitHub
           </a>
         </nav>
+
+        {stats && (
+          <div className="mb-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-gray-500">
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-[#0089db]" />
+              已有{" "}
+              <strong className="font-semibold text-ink">
+                {stats.members.toLocaleString("zh-CN")}
+              </strong>{" "}
+              位注册朋友
+            </span>
+            <span className="text-gray-300" aria-hidden="true">
+              ·
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Eye className="h-3.5 w-3.5 text-[#0089db]" />
+              累计访问{" "}
+              <strong className="font-semibold text-ink">
+                {stats.visits.toLocaleString("zh-CN")}
+              </strong>{" "}
+              次
+            </span>
+          </div>
+        )}
+
         <div className="space-y-1.5 text-xs text-gray-500">
           <p>
             <a

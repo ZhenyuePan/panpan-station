@@ -26,7 +26,7 @@ func (s *server) user(r *http.Request) *user {
 		return nil
 	}
 	var u user
-	err = s.store.db.QueryRow("SELECT u.id,u.name,u.avatar,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?", hash(c.Value), time.Now().Unix()).Scan(&u.ID, &u.Name, &u.Avatar, &u.Role)
+	err = s.store.db.QueryRow("SELECT u.id,u.name,u.avatar,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>? AND u.banned=0", hash(c.Value), time.Now().Unix()).Scan(&u.ID, &u.Name, &u.Avatar, &u.Role)
 	if err != nil {
 		return nil
 	}
@@ -214,7 +214,9 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		s.dbError(w, err)
 		return
 	}
-	respond(w, 201, user{ID: uid, Name: display, Role: "member"})
+	created := user{ID: uid, Name: display, Role: "member"}
+	go s.notifyNewUser(created)
+	respond(w, 201, created)
 }
 
 func (s *server) userLogin(w http.ResponseWriter, r *http.Request) {
@@ -235,10 +237,11 @@ func (s *server) userLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid, name, avatar, role, passHash string
+	var banned int
 	err := s.store.db.QueryRow(
-		"SELECT u.id,u.name,u.avatar,u.role,c.pass_hash FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.username=?",
+		"SELECT u.id,u.name,u.avatar,u.role,u.banned,c.pass_hash FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.username=?",
 		key,
-	).Scan(&uid, &name, &avatar, &role, &passHash)
+	).Scan(&uid, &name, &avatar, &role, &banned, &passHash)
 	if err != nil {
 		if err != sql.ErrNoRows {
 			s.dbError(w, err)
@@ -249,6 +252,10 @@ func (s *server) userLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !verifyPassword(in.Password, passHash) {
 		fail(w, 401, "用户名或密码不正确")
+		return
+	}
+	if banned != 0 {
+		fail(w, 403, "该账号已被站长封禁，无法登录")
 		return
 	}
 	if err = s.session(w, uid); err != nil {
@@ -451,7 +458,13 @@ func (s *server) qqCallback(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(profile.Avatar, "https://") {
 		profile.Avatar = ""
 	}
-	_, err = s.store.db.Exec("INSERT INTO users VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,avatar=excluded.avatar,role=excluded.role", uid, profile.Nickname, profile.Avatar, role)
+	var banned int
+	_ = s.store.db.QueryRow("SELECT banned FROM users WHERE id=?", uid).Scan(&banned)
+	if banned != 0 {
+		fail(w, 403, "该账号已被站长封禁，无法登录")
+		return
+	}
+	_, err = s.store.db.Exec("INSERT INTO users(id,name,avatar,role) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,avatar=excluded.avatar,role=excluded.role", uid, profile.Nickname, profile.Avatar, role)
 	if err != nil {
 		s.dbError(w, err)
 		return
