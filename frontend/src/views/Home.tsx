@@ -56,26 +56,18 @@ export default function Home({
   const aboutRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const revealTimer = useRef(0);
-  const startedRef = useRef(false);
 
   const [curtainDone, setCurtainDone] = useState(false);
   const [loopOn, setLoopOn] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [tab, setTab] = useState<"latest" | "popular">("latest");
-  const [sources, setSources] = useState<HeroSources>(getCachedHeroSources);
+  // Capture sources ONCE on mount (never mutate src on a mounted <video>, which
+  // would trigger a reload flash). Background preload warms RAM Blob URLs for
+  // subsequent SPA returns to Home.
+  const [sources] = useState<HeroSources>(getCachedHeroSources);
 
-  // Preload both clips into RAM Blob URLs immediately (during the 3.5s curtain)
-  // so intro -> loop handoff and returns to Home never stall or flash.
-  // Never swap <video src> once playback has started so slow networks never reset mid-play.
   useEffect(() => {
-    if (reduced) return;
-    let alive = true;
-    void preloadHeroSources().then((next) => {
-      if (alive && !startedRef.current) setSources(next);
-    });
-    return () => {
-      alive = false;
-    };
+    if (!reduced) void preloadHeroSources();
   }, [reduced]);
 
   const likeCount = useMemo(
@@ -116,7 +108,6 @@ export default function Home({
 
   const startDive = useCallback(
     (delay = 2000) => {
-      startedRef.current = true;
       if (skipIntro) {
         setLoopOn(true);
         loopRef.current?.play().catch(() => {});
@@ -133,8 +124,9 @@ export default function Home({
     [onRevealed, skipIntro],
   );
 
-  // Seamless intro -> loop handoff: start loop video and only fade it in once
-  // it has a decoded frame playing, so there is never a blank/poster flash.
+  // Exact-frame intro -> loop handoff: fv-intro's last frame matches fv-loop's
+  // first frame, so wait for fv-loop to start painting then swap visibility cleanly
+  // with zero cross-fade ghosting and only one active GPU video layer.
   useEffect(() => {
     const v1 = introRef.current;
     const v2 = loopRef.current;
@@ -142,8 +134,9 @@ export default function Home({
     const revealLoop = () => setLoopOn(true);
     const onEnded = () => {
       if (v2.readyState >= 2) {
-        revealLoop();
-        v2.play().catch(() => {});
+        v2.play()
+          .then(() => requestAnimationFrame(revealLoop))
+          .catch(revealLoop);
       } else {
         v2.addEventListener("playing", revealLoop, { once: true });
         v2.play().catch(revealLoop);
@@ -154,15 +147,7 @@ export default function Home({
       v1.removeEventListener("ended", onEnded);
       v2.removeEventListener("playing", revealLoop);
     };
-  }, [reduced, skipIntro, sources]);
-
-  // If Blob sources finish resolving while skipped-intro loop is active, ensure playback stays running.
-  useEffect(() => {
-    if (reduced) return;
-    if (skipIntro || loopOn) {
-      loopRef.current?.play().catch(() => {});
-    }
-  }, [sources, reduced, skipIntro, loopOn]);
+  }, [reduced, skipIntro]);
 
   // skip_intro / reduced-motion bypass the curtain
   useEffect(() => {
@@ -228,7 +213,6 @@ export default function Home({
         >
           <VideoHero
             reduced={reduced}
-            shown={curtainDone || skipIntro || reduced}
             loopOn={loopOn}
             skipIntro={skipIntro}
             sources={sources}

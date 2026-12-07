@@ -352,7 +352,6 @@
   pointer-events: none;
   backface-visibility: hidden;
   transform: translateZ(0);
-  transition: opacity 0.35s ease-out;
 }
 
 .p3r-waves {
