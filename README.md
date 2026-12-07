@@ -17,7 +17,6 @@ panpan-station/
 ├── frontend/             React 19 + Vite + Tailwind v3 前端
 │   ├── public/           同源媒体、字体、波浪与插画资源
 │   └── src/              页面（Home / Blog / Forum / EntryDetail / About / Dashboard）与组件
-├── legacy-content/       从旧博客复制的 19 篇 MDX 文章快照
 ├── deploy/               systemd 与 Caddy 部署配置
 └── start.sh              服务器服务启停辅助脚本
 ```
@@ -32,7 +31,7 @@ npm run build
 cd ..
 
 # 2. 启动 Go 后端（在项目根目录运行，默认读取 frontend/dist）
-PANPAN_IMPORT_DIR=legacy-content go -C backend run .
+go -C backend run .
 ```
 
 访问 `http://127.0.0.1:18080`。未配置 `DEEPSEEK_API_KEY` 时，小潘自动运行在本地检索模式，不消耗 Token。

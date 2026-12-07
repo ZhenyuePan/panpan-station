@@ -12,7 +12,6 @@ EnvironmentFile=-/home/ubuntu/workspace/panpan-station/.env
 Environment=PANPAN_ADDR=127.0.0.1:18080
 Environment=PANPAN_DATA=.data
 Environment=PANPAN_STATIC=frontend/dist
-Environment=PANPAN_IMPORT_DIR=legacy-content
 ExecStart=/home/ubuntu/workspace/panpan-station/bin/panpan-station
 Restart=on-failure
 RestartSec=3

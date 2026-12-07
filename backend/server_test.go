@@ -337,11 +337,16 @@ func TestLegacyImportIsIdempotentAndSanitizesLocalImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.db.Close()
-	n, err := st.importLegacy("../legacy-content")
-	if err != nil || n != 19 {
+	dir := t.TempDir()
+	sample := "---\ntitle: \"技术栈八股整理\"\npublishedAt: \"2024-12-23\"\n---\n正文内容\n![local](C:\\Users\\demo\\a.png)\n第二段\n"
+	if err := os.WriteFile(filepath.Join(dir, "CPP.mdx"), []byte(sample), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	n, err := st.importLegacy(dir)
+	if err != nil || n != 1 {
 		t.Fatalf("import: %d, %v", n, err)
 	}
-	n, err = st.importLegacy("../legacy-content")
+	n, err = st.importLegacy(dir)
 	if err != nil || n != 0 {
 		t.Fatalf("repeat import: %d, %v", n, err)
 	}
