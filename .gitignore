@@ -1,0 +1,11 @@
+node_modules/
+frontend/dist/
+.data/
+.env
+bin/
+*.log
+*.tar.gz
+test-results/
+*.tsbuildinfo
+.dsh-project-memory/
+.DS_Store
