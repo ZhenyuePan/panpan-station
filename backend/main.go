@@ -227,6 +227,11 @@ func (s *server) routes() http.Handler {
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {
 			if strings.HasPrefix(r.URL.Path, "/assets/") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else if strings.HasPrefix(r.URL.Path, "/media/") ||
+				strings.HasPrefix(r.URL.Path, "/waves/") ||
+				strings.HasPrefix(r.URL.Path, "/fonts/") ||
+				strings.HasPrefix(r.URL.Path, "/art/") {
+				w.Header().Set("Cache-Control", "public, max-age=604800")
 			}
 			root.ServeHTTP(w, r)
 			return
@@ -243,7 +248,7 @@ func (s *server) routes() http.Handler {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://graph.qq.com")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://graph.qq.com")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 			if !s.rate("all:"+ip(r), 240, time.Minute) {

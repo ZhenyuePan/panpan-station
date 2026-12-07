@@ -5,6 +5,11 @@ import WaveCurtain from "@/components/p3r/WaveCurtain";
 import ScrollCue from "@/components/p3r/ScrollCue";
 import Footer from "@/components/Footer";
 import { cn, excerpt } from "@/lib/utils";
+import {
+  getCachedHeroSources,
+  preloadHeroSources,
+  type HeroSources,
+} from "@/lib/heroMedia";
 import type { Entry, Section, SiteStats } from "@/types";
 
 const urlSkip =
@@ -51,11 +56,27 @@ export default function Home({
   const aboutRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const revealTimer = useRef(0);
+  const startedRef = useRef(false);
 
   const [curtainDone, setCurtainDone] = useState(false);
   const [loopOn, setLoopOn] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [tab, setTab] = useState<"latest" | "popular">("latest");
+  const [sources, setSources] = useState<HeroSources>(getCachedHeroSources);
+
+  // Preload both clips into RAM Blob URLs immediately (during the 3.5s curtain)
+  // so intro -> loop handoff and returns to Home never stall or flash.
+  // Never swap <video src> once playback has started so slow networks never reset mid-play.
+  useEffect(() => {
+    if (reduced) return;
+    let alive = true;
+    void preloadHeroSources().then((next) => {
+      if (alive && !startedRef.current) setSources(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [reduced]);
 
   const likeCount = useMemo(
     () => [...entries, ...threads].reduce((n, e) => n + e.likes, 0),
@@ -95,7 +116,13 @@ export default function Home({
 
   const startDive = useCallback(
     (delay = 2000) => {
-      introRef.current?.play().catch(() => {});
+      startedRef.current = true;
+      if (skipIntro) {
+        setLoopOn(true);
+        loopRef.current?.play().catch(() => {});
+      } else {
+        introRef.current?.play().catch(() => {});
+      }
       const reveal = () => {
         setRevealed(true);
         onRevealed(true);
@@ -103,21 +130,39 @@ export default function Home({
       if (delay === 0) reveal();
       else revealTimer.current = window.setTimeout(reveal, delay);
     },
-    [onRevealed],
+    [onRevealed, skipIntro],
   );
 
-  // video1 ended -> video2 loop
+  // Seamless intro -> loop handoff: start loop video and only fade it in once
+  // it has a decoded frame playing, so there is never a blank/poster flash.
   useEffect(() => {
     const v1 = introRef.current;
     const v2 = loopRef.current;
-    if (!v1 || !v2 || reduced) return;
+    if (!v1 || !v2 || reduced || skipIntro) return;
+    const revealLoop = () => setLoopOn(true);
     const onEnded = () => {
-      setLoopOn(true);
-      v2.play().catch(() => {});
+      if (v2.readyState >= 2) {
+        revealLoop();
+        v2.play().catch(() => {});
+      } else {
+        v2.addEventListener("playing", revealLoop, { once: true });
+        v2.play().catch(revealLoop);
+      }
     };
     v1.addEventListener("ended", onEnded);
-    return () => v1.removeEventListener("ended", onEnded);
-  }, [reduced]);
+    return () => {
+      v1.removeEventListener("ended", onEnded);
+      v2.removeEventListener("playing", revealLoop);
+    };
+  }, [reduced, skipIntro, sources]);
+
+  // If Blob sources finish resolving while skipped-intro loop is active, ensure playback stays running.
+  useEffect(() => {
+    if (reduced) return;
+    if (skipIntro || loopOn) {
+      loopRef.current?.play().catch(() => {});
+    }
+  }, [sources, reduced, skipIntro, loopOn]);
 
   // skip_intro / reduced-motion bypass the curtain
   useEffect(() => {
@@ -185,6 +230,8 @@ export default function Home({
             reduced={reduced}
             shown={curtainDone || skipIntro || reduced}
             loopOn={loopOn}
+            skipIntro={skipIntro}
+            sources={sources}
             introRef={introRef}
             loopRef={loopRef}
           />
