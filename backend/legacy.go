@@ -48,15 +48,15 @@ func legacyTags(name string) string {
 	lower := strings.ToLower(name)
 	switch {
 	case strings.Contains(lower, "bitcask"):
-		return "旧站归档,存储,Bitcask"
+		return "存储,Bitcask"
 	case strings.Contains(lower, "tiny"):
-		return "旧站归档,C++,WebServer"
+		return "C++,WebServer"
 	case strings.Contains(lower, "824") || strings.Contains(lower, "mapreduce"):
-		return "旧站归档,分布式系统,MIT 6.824"
+		return "分布式系统,MIT 6.824"
 	case strings.Contains(lower, "linux"):
-		return "旧站归档,Linux"
+		return "Linux"
 	default:
-		return "旧站归档,学习笔记"
+		return "学习笔记"
 	}
 }
 func cleanLegacyBody(body string) string {
