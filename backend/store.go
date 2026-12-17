@@ -230,12 +230,6 @@ func (s *server) createEntry(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	if u.Role != "admin" {
-		if code, msg := s.moderateSubmission(r.Context(), u.ID, "论坛帖子", e.Title, e.Body); code != 0 {
-			fail(w, code, msg)
-			return
-		}
-	}
 	if e.Kind == "article" && u.Role != "admin" {
 		fail(w, 403, "只有站长可以发布博客")
 		return
