@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
-  LoaderCircle,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -100,7 +99,7 @@ export default function AgentSheet({
             "shadow-[0_12px_48px_-8px_rgba(15,23,42,0.22),0_0_0_1px_rgba(37,99,235,0.12)]",
             docked
               ? "bottom-0 right-0 top-16 w-[440px] max-w-full rounded-none border-l border-t border-blue-100"
-              : "bottom-5 right-5 h-[min(660px,calc(100vh-88px))] w-[400px] max-w-[calc(100vw-24px)] rounded-2xl border border-blue-100/90",
+              : "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[min(660px,calc(100dvh-88px))] w-[400px] max-w-[calc(100vw-24px)] rounded-lg border border-blue-100/90",
           )}
         >
           {/* Top accent line reminiscent of Tencent Cloud AI assistant */}
@@ -119,7 +118,7 @@ export default function AgentSheet({
                     小潘助手
                   </h2>
                   <span className="inline-flex items-center gap-1 rounded-full bg-blue-100/80 px-2 py-0.5 text-[10px] font-medium text-[#0052d9]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#0052d9]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-electric" />
                     {config.agentMode === "local"
                       ? "本地向导"
                       : config.model.toUpperCase()}
@@ -219,9 +218,9 @@ export default function AgentSheet({
                   )}
                   <div
                     className={cn(
-                      "max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm",
+                      "max-w-[90%] rounded-lg px-3.5 py-2.5 text-sm",
                       m.role === "user"
-                        ? "rounded-br-sm bg-[#0052d9] text-white shadow-sm"
+                        ? "rounded-br-sm bg-electric text-white shadow-sm"
                         : "rounded-bl-sm border border-gray-200/80 bg-white text-gray-800 shadow-[0_1px_2px_rgba(15,23,42,0.04)]",
                     )}
                   >
@@ -251,7 +250,11 @@ export default function AgentSheet({
 
             {thinking && (
               <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3 py-1.5 text-xs text-gray-600 shadow-sm">
-                <LoaderCircle className="h-3.5 w-3.5 animate-spin text-[#0052d9]" />
+                <span className="thinking-bubbles" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
                 {status || "小潘正在思考…"}
               </div>
             )}
@@ -324,7 +327,7 @@ export default function AgentSheet({
                     type="submit"
                     disabled={!input.trim()}
                     aria-label="发送消息"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0052d9] text-white transition-colors hover:bg-[#003cab] disabled:bg-gray-200 disabled:text-gray-400"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-electric text-white transition-colors hover:bg-[#003cab] disabled:bg-gray-200 disabled:text-gray-400"
                   >
                     <ArrowRight className="h-4 w-4" />
                   </button>

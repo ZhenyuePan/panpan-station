@@ -20,19 +20,19 @@ export default function About({
       <PageBackdrop image="/art/community.webp" />
       <div className="relative z-10 min-h-screen pb-24">
         <SectionHeading
-          eyebrow="Behind the station"
-          title="关于"
+          eyebrow="03 / Character File"
+          title="PANPAN"
           subtitle="一个人，一间工作室，一些正在生长的想法。"
         />
-        <main className="mx-auto max-w-3xl px-4">
-          <div className="p3r-glass p3r-fade-in rounded-lg border border-white/60 p-8 shadow-xl sm:p-10">
-            <div className="mb-8 flex flex-col items-center gap-4 text-center">
+        <main className="mx-auto max-w-5xl px-4">
+          <div className="profile-page p3r-fade-in bg-white/95 p-6 sm:p-12">
+            <div className="profile-photo mb-8 flex flex-col items-center gap-4 text-center">
               <img
                 src="/panpan-avatar.jpg"
                 alt="潘潘的头像"
                 width={125}
                 height={125}
-                className="h-[125px] w-[125px] rounded-full border-4 border-ink object-cover shadow-lg"
+                className="portrait aspect-square w-48 border-8 border-white object-cover shadow-lg sm:w-64"
               />
               <div>
                 <h2 className="text-2xl font-bold text-ink">潘潘</h2>
@@ -58,11 +58,11 @@ export default function About({
               <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-ink/60">
                 正在折腾
               </h3>
-              <ul className="flex flex-wrap gap-2">
+              <ul className="grid gap-1 sm:grid-cols-2">
                 {SKILLS.map((s) => (
                   <li
                     key={s}
-                    className="rounded-full border border-tide-300 bg-white/70 px-3 py-1 text-xs text-navy"
+                    className="border-b border-tide-200 py-2 font-mono text-sm text-navy"
                   >
                     {s}
                   </li>
@@ -70,10 +70,16 @@ export default function About({
               </ul>
             </div>
             <button
-              className="mt-10 inline-flex items-center gap-2 rounded-full bg-electric px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-navy-hover"
+              className="station-link mr-8 mt-8"
               onClick={() => onNavigate("forum")}
             >
               来打个招呼 <ArrowUpRight className="h-4 w-4" />
+            </button>
+            <button
+              className="station-link mt-8"
+              onClick={() => onNavigate("life")}
+            >
+              人生档案 <ArrowUpRight size={16} />
             </button>
           </div>
         </main>

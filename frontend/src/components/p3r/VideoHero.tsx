@@ -5,11 +5,12 @@ import type { HeroSources } from "@/lib/heroMedia";
 // Flicker-free dual-clip video hero:
 // - Intro mode (!skipIntro): pure white canvas matching fv-intro frame 0 (pure white),
 //   no mismatched blue poster behind fv-intro, no opacity fade jump.
-// - Return/skip mode (skipIntro || reduced): fv-poster.webp (exact match for fv-loop
-//   frame 0) sits behind fv-loop so returning to Home never flashes white.
+// - Explicit skip mode (skipIntro || reduced): fv-poster.webp (exact match for fv-loop
+//   frame 0) sits behind fv-loop when the dive is explicitly bypassed.
 // - Once loopOn is true, intro is hidden (invisible) so only one GPU video layer paints.
 export default function VideoHero({
   reduced,
+  onFailure,
   loopOn,
   skipIntro,
   sources,
@@ -17,6 +18,7 @@ export default function VideoHero({
   loopRef,
 }: {
   reduced: boolean;
+  onFailure: () => void;
   loopOn: boolean;
   skipIntro: boolean;
   sources: HeroSources;
@@ -35,7 +37,7 @@ export default function VideoHero({
           width={1280}
           height={720}
           fetchPriority="high"
-          className="absolute inset-0 z-0 h-full w-full object-cover"
+          className="station-poster absolute inset-0 z-0 h-full w-full object-cover"
         />
       )}
       {!reduced && (
@@ -43,6 +45,7 @@ export default function VideoHero({
           {!skipIntro && (
             <video
               ref={introRef}
+              onError={onFailure}
               src={sources.intro}
               className={cn("p3r-video z-[1]", loopOn && "invisible")}
               muted
@@ -53,6 +56,7 @@ export default function VideoHero({
           )}
           <video
             ref={loopRef}
+            onError={onFailure}
             src={sources.loop}
             className={cn(
               "p3r-video z-[2]",

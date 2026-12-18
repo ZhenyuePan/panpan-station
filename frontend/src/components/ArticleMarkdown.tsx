@@ -11,7 +11,7 @@ import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy } from "lucide-react";
 import { createMarkdownComponents } from "./Markdown";
-import "highlight.js/styles/github.css";
+import "highlight.js/styles/github-dark.css";
 
 export type HeadingItem = {
   id: string;
@@ -43,21 +43,21 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   };
 
   return (
-    <div className="article-code-block my-6 max-w-full overflow-hidden rounded-lg border border-gray-200/90 bg-[#f8fafc]">
-      <div className="flex items-center justify-between border-b border-gray-200/80 bg-[#f1f5f9] px-3.5 py-1.5 text-[11px] font-medium text-gray-500">
+    <div className="article-code-block my-6 max-w-full overflow-hidden rounded-md bg-navy text-white">
+      <div className="flex items-center justify-between border-b border-white/15 bg-white/5 px-3.5 py-1.5 text-[11px] font-medium text-white/85">
         <span className="font-mono uppercase tracking-wider">
           {lang || "code"}
         </span>
         <button
           type="button"
           onClick={() => void copy()}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-gray-500 transition-colors hover:bg-white hover:text-[#0052d9]"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-white/85 transition-colors hover:bg-white hover:text-[#0052d9]"
           aria-label="复制代码"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-600" />
-              <span className="text-emerald-600">已复制</span>
+              <Check className="h-3 w-3 text-emerald-300" />
+              <span className="text-emerald-300">已复制</span>
             </>
           ) : (
             <>

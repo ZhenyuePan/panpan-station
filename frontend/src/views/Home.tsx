@@ -12,12 +12,6 @@ import {
 } from "@/lib/heroMedia";
 import type { Entry, Section, SiteStats } from "@/types";
 
-const urlSkip =
-  new URLSearchParams(location.search).get("skip_intro") === "true";
-// Opening plays once per page load; returning to Home from another view
-// (or ?skip_intro=true) goes straight to the hero video + editorial content.
-let introPlayed = false;
-
 const formatDotDate = (value: string) => {
   const d = new Date(value);
   const y = d.getFullYear();
@@ -30,6 +24,8 @@ const readingMinutes = (body: string) =>
   Math.max(1, Math.round(body.replace(/\s+/g, "").length / 400));
 
 export default function Home({
+  mode,
+  loadError,
   entries,
   threads,
   loading,
@@ -40,6 +36,8 @@ export default function Home({
   onRevealed,
   stats,
 }: {
+  mode: "welcome" | "dive" | "loop";
+  loadError: string;
   entries: Entry[];
   threads: Entry[];
   loading: boolean;
@@ -50,16 +48,18 @@ export default function Home({
   onRevealed: (v: boolean) => void;
   stats?: SiteStats | null;
 }) {
-  const [skipIntro] = useState(() => urlSkip || introPlayed);
+  const welcome = mode === "welcome" && !reduced;
+  const [failed, setFailed] = useState(false);
+  const still = reduced || failed;
+  const skipIntro = mode === "loop";
   const introRef = useRef<HTMLVideoElement>(null);
   const loopRef = useRef<HTMLVideoElement>(null);
   const aboutRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const revealTimer = useRef(0);
-
-  const [curtainDone, setCurtainDone] = useState(false);
-  const [loopOn, setLoopOn] = useState(false);
-  const [revealed, setRevealed] = useState(false);
+  const [curtainDone, setCurtainDone] = useState(!welcome);
+  const [loopOn, setLoopOn] = useState(skipIntro);
+  const [revealed, setRevealed] = useState(!welcome);
+  const [titleReady, setTitleReady] = useState(skipIntro || reduced);
   const [tab, setTab] = useState<"latest" | "popular">("latest");
   // Capture sources ONCE on mount (never mutate src on a mounted <video>, which
   // would trigger a reload flash). Background preload warms RAM Blob URLs for
@@ -87,87 +87,58 @@ export default function Home({
     return list.slice(0, 3);
   }, [entries, tab]);
 
-  // Lock page scroll only while the initial opening curtain/text is running.
+  const onCurtainDone = useCallback(() => setCurtainDone(true), []);
   useEffect(() => {
-    if (!revealed && !reduced) {
-      document.body.classList.add("p3r-home-locked");
-    } else {
-      document.body.classList.remove("p3r-home-locked");
-    }
-    return () => {
-      document.body.classList.remove("p3r-home-locked");
-    };
-  }, [revealed, reduced]);
+    onRevealed(revealed);
+    if (!revealed) document.body.classList.add("p3r-home-locked");
+    return () => document.body.classList.remove("p3r-home-locked");
+  }, [revealed, onRevealed]);
 
   useEffect(() => {
-    return () => {
-      introPlayed = true;
-      window.clearTimeout(revealTimer.current);
-    };
-  }, []);
-
-  const startDive = useCallback(
-    (delay = 2000) => {
-      if (skipIntro) {
-        setLoopOn(true);
-        loopRef.current?.play().catch(() => {});
-      } else {
-        introRef.current?.play().catch(() => {});
-      }
-      const reveal = () => {
-        setRevealed(true);
-        onRevealed(true);
-      };
-      if (delay === 0) reveal();
-      else revealTimer.current = window.setTimeout(reveal, delay);
-    },
-    [onRevealed, skipIntro],
-  );
-
-  // Exact-frame intro -> loop handoff: fv-intro's last frame matches fv-loop's
-  // first frame, so wait for fv-loop to start painting then swap visibility cleanly
-  // with zero cross-fade ghosting and only one active GPU video layer.
-  useEffect(() => {
-    const v1 = introRef.current;
-    const v2 = loopRef.current;
-    if (!v1 || !v2 || reduced || skipIntro) return;
-    const revealLoop = () => setLoopOn(true);
-    const onEnded = () => {
-      if (v2.readyState >= 2) {
-        v2.play()
-          .then(() => requestAnimationFrame(revealLoop))
-          .catch(revealLoop);
-      } else {
-        v2.addEventListener("playing", revealLoop, { once: true });
-        v2.play().catch(revealLoop);
-      }
-    };
-    v1.addEventListener("ended", onEnded);
-    return () => {
-      v1.removeEventListener("ended", onEnded);
-      v2.removeEventListener("playing", revealLoop);
-    };
-  }, [reduced, skipIntro]);
-
-  // skip_intro / reduced-motion bypass the curtain
-  useEffect(() => {
-    if (reduced) {
+    if (still) {
+      setCurtainDone(true);
       setRevealed(true);
-      onRevealed(true);
+      setTitleReady(true);
       return;
     }
-    if (skipIntro) {
-      startDive(0);
-    } else {
-      onRevealed(false);
-    }
-  }, [reduced, skipIntro, startDive, onRevealed]);
-
-  const onCurtainDone = useCallback(() => {
-    setCurtainDone(true);
-    introPlayed = true;
-    startDive();
-  }, [startDive]);
+    if (!curtainDone) return;
+    const intro = introRef.current;
+    const loop = loopRef.current;
+    if (!loop) return;
+    let disposed = false;
+    let frame = 0;
+    const fallback = () => {
+      if (!disposed) setFailed(true);
+    };
+    const startLoop = () => {
+      loop
+        .play()
+        .then(() => {
+          if (!disposed) frame = requestAnimationFrame(() => setLoopOn(true));
+        })
+        .catch(fallback);
+    };
+    const reveal = () => {
+      setRevealed(true);
+      setTitleReady(true);
+    };
+    const timer = window.setTimeout(reveal, skipIntro ? 0 : 2000);
+    // A stalled request may never reject play() or fire an error event.
+    const watchdog = window.setTimeout(() => {
+      if (!document.hidden && (loop.paused || loop.readyState < 2)) fallback();
+    }, 12000);
+    if (intro) {
+      intro.addEventListener("ended", startLoop);
+      intro.play().catch(fallback);
+    } else startLoop();
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      clearTimeout(watchdog);
+      intro?.removeEventListener("ended", startLoop);
+    };
+  }, [curtainDone, skipIntro, still]);
 
   // Subtle scroll reveal for editorial sections
   useEffect(() => {
@@ -187,7 +158,7 @@ export default function Home({
           }
         }
       },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.05 },
+      { rootMargin: "0px 0px 160px 0px", threshold: 0.05 },
     );
     reveals.forEach((n) => observer.observe(n));
     return () => observer.disconnect();
@@ -201,30 +172,29 @@ export default function Home({
 
   return (
     <div className="relative flex min-h-screen flex-col">
-      {!reduced && !skipIntro && !curtainDone && (
-        <WaveCurtain onDone={onCurtainDone} />
-      )}
+      {welcome && !curtainDone && <WaveCurtain onDone={onCurtainDone} />}
 
       <div ref={contentRef} className="relative z-10 flex flex-1 flex-col">
         {/* ---- Hero First View (Official P3R framing) ---- */}
         <section
-          className="relative h-screen overflow-hidden bg-white"
+          className="station-hero relative h-screen overflow-hidden bg-white"
           aria-label="小站首屏"
         >
           <VideoHero
-            reduced={reduced}
+            reduced={still}
+            onFailure={() => setFailed(true)}
             loopOn={loopOn}
             skipIntro={skipIntro}
             sources={sources}
             introRef={introRef}
             loopRef={loopRef}
           />
-          {!skipIntro && (
+          {welcome && !revealed && (
             <div className="p3r-centertext relative z-10 flex h-full w-full items-center justify-center px-6 text-center text-ink">
               <div className="max-w-2xl">
-                <h1 className="text-3xl font-semibold tracking-[0.12em] sm:text-4xl">
+                <p className="text-3xl font-semibold tracking-[0.12em] sm:text-4xl">
                   你好，我等待已久的人。
-                </h1>
+                </p>
                 <p className="mt-6 text-base leading-8 tracking-[0.08em] text-ink/70 sm:text-lg">
                   欢迎来到潘潘的小站。
                   <br />
@@ -236,15 +206,18 @@ export default function Home({
 
           {revealed && (
             <>
-              {/* Upper-left high-contrast serif lockup (like "PERSONA3 RELOAD / NOW ON SALE") */}
-              <div className="p3r-fade-in pointer-events-none absolute left-5 top-24 z-10 sm:left-8 sm:top-28">
-                <p className="p3r-editorial-title text-sm tracking-[0.06em] sm:text-lg">
-                  PANPAN STATION
-                </p>
-                <p className="p3r-editorial-title mt-0.5 text-xl tracking-[0.02em] sm:text-[28px]">
-                  NOTES &amp; CODE
-                </p>
-              </div>
+              {titleReady && (
+                <div className="hero-type">
+                  <h1 aria-label="Panpan Station">
+                    <span>PANPAN</span>
+                    <span>
+                      STATION<b>.</b>
+                    </span>
+                  </h1>
+                  <p>一起折腾点有意思的。</p>
+                  <small>Notes / Code / Life</small>
+                </div>
+              )}
               <ScrollCue onClick={scrollToAbout} />
             </>
           )}
@@ -263,7 +236,7 @@ export default function Home({
                 {/* Left editorial copy + SPEC-style hairline profile + P3R gradient pill CTA */}
                 <div className="p3r-reveal">
                   <p className="p3r-display text-[10px] text-[#0089db]">
-                    Behind the station
+                    01 / Behind the station
                   </p>
                   <h2 className="p3r-editorial-title mt-3 text-5xl leading-none sm:text-6xl lg:text-[68px]">
                     Introduction
@@ -316,12 +289,11 @@ export default function Home({
                     </div>
                   </dl>
 
-                  {/* Official P3R stadium pill gradient CTA + minimal text arrow link */}
                   <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4">
                     <button
                       type="button"
                       onClick={() => navigate("about")}
-                      className="p3r-pill-btn min-w-[240px] px-8 py-3.5 text-sm sm:min-w-[280px] sm:text-base"
+                      className="station-link"
                     >
                       <span>了解更多关于我</span>
                       <ArrowRight className="h-4 w-4 stroke-[1.75]" />
@@ -342,7 +314,7 @@ export default function Home({
                   <button
                     type="button"
                     onClick={() => navigate("about")}
-                    className="group block w-full max-w-[360px] text-left"
+                    className="portrait group block w-full max-w-[360px] text-left"
                     aria-label="进入关于我页面"
                   >
                     <div className="relative border border-ink/15 bg-white p-3 transition-transform duration-300 group-hover:-translate-y-1">
@@ -402,8 +374,8 @@ export default function Home({
             >
               <div className="mx-auto max-w-6xl">
                 <div className="p3r-reveal text-center">
-                  <span className="inline-block bg-[#2cb6f2] px-4 py-1 text-[11px] font-bold tracking-[0.2em] text-white">
-                    LATEST ARTICLES
+                  <span className="p3r-display text-[11px] text-electric">
+                    02 / ARCHIVE
                   </span>
                   <h2 className="p3r-editorial-title mt-4 text-5xl leading-none sm:text-6xl">
                     Library
@@ -446,91 +418,63 @@ export default function Home({
                     正在整理书架…
                   </p>
                 ) : (
-                  <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {featured.map((entry, idx) => {
-                      const tags = entry.tags
-                        .split(",")
-                        .filter(Boolean)
-                        .slice(0, 2);
-                      return (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          onClick={() => openEntry(entry.id)}
-                          aria-label={`阅读 ${entry.title}`}
-                          className="group relative flex h-full flex-col border border-ink/15 bg-white text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#0089db]"
-                        >
-                          {/* Subtle top hover accent bar */}
-                          <span
-                            className="h-[3px] w-full bg-ink/10 transition-colors duration-300 group-hover:bg-gradient-to-r group-hover:from-[#0089db] group-hover:to-[#001eb0]"
-                            aria-hidden="true"
-                          />
-                          <div className="flex flex-1 flex-col p-6">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-mono font-semibold tracking-wider text-[#1ba8f0]">
-                                {String(idx + 1).padStart(2, "0")}
-                              </span>
-                              <span className="text-ink/50">
-                                {formatDotDate(entry.created)} ·{" "}
-                                {readingMinutes(entry.body)} 分钟阅读
-                              </span>
-                            </div>
-
-                            {tags.length > 0 && (
-                              <div className="mt-4 flex flex-wrap gap-1.5">
-                                {tags.map((t) => (
-                                  <span
-                                    key={t}
-                                    className="bg-[#e5eef6] px-2.5 py-0.5 text-[11px] font-medium text-ink"
-                                  >
-                                    {t}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            <h3 className="mt-3 line-clamp-2 text-xl font-bold leading-snug text-ink transition-colors group-hover:text-[#0089db]">
-                              {entry.title}
-                            </h3>
-
-                            <div className="mt-3 flex-1">
-                              <p className="line-clamp-3 text-sm leading-7 text-ink/70">
-                                {excerpt(entry.body, 140)}
-                              </p>
-                            </div>
-
-                            <div className="mt-6 flex items-center justify-between border-t border-ink/10 pt-4 text-xs">
-                              <span className="flex items-center gap-3 text-ink/50">
-                                <span className="inline-flex items-center gap-1">
-                                  <Heart className="h-3.5 w-3.5" />
-                                  {entry.likes}
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <MessageCircle className="h-3.5 w-3.5" />
-                                  {entry.replyCount}
-                                </span>
-                              </span>
-                              <span className="inline-flex items-center gap-1.5 font-semibold tracking-wider text-ink transition-colors group-hover:text-[#0089db]">
-                                READ MORE
-                                <ArrowRight className="h-3.5 w-3.5 stroke-[1.75] transition-transform group-hover:translate-x-1" />
-                              </span>
-                            </div>
+                  <div className="archive-list">
+                    {featured.length === 0 && (
+                      <p className="py-10 text-center text-ink/70">
+                        {loadError
+                          ? "文章暂时无法加载，请稍后重试。"
+                          : "第一篇笔记正在准备中。"}
+                      </p>
+                    )}
+                    {featured.map((entry, idx) => (
+                      <button
+                        key={entry.id}
+                        onClick={() => openEntry(entry.id)}
+                      >
+                        <time dateTime={entry.created}>
+                          {formatDotDate(entry.created)}
+                        </time>
+                        <div>
+                          <h3>{entry.title}</h3>
+                          {idx === 0 && (
+                            <p className="mt-3 line-clamp-2 text-sm leading-7 text-ink/70">
+                              {excerpt(entry.body, 140)}
+                            </p>
+                          )}
+                          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink/70">
+                            {entry.tags
+                              .split(",")
+                              .filter(Boolean)
+                              .slice(0, 2)
+                              .join(" / ")}{" "}
+                            · {readingMinutes(entry.body)} 分钟阅读
+                            <span className="inline-flex items-center gap-1">
+                              <Heart size={14} />
+                              {entry.likes}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MessageCircle size={14} />
+                              {entry.replyCount}
+                            </span>
                           </div>
-                        </button>
-                      );
-                    })}
+                        </div>
+                        <ArrowRight aria-hidden="true" />
+                      </button>
+                    ))}
                   </div>
                 )}
-
-                {/* Official P3R stadium pill gradient CTA */}
-                <div className="mt-14 text-center">
+                <div className="mt-12 flex flex-wrap justify-center gap-8">
                   <button
-                    type="button"
                     onClick={() => navigate("blog")}
-                    className="p3r-pill-btn min-w-[260px] px-10 py-4 text-sm sm:min-w-[340px] sm:text-base"
+                    className="station-link"
                   >
-                    <span>进入博客书架</span>
-                    <ArrowRight className="h-4 w-4 stroke-[1.75]" />
+                    进入博客书架 <ArrowRight size={16} />
+                  </button>
+                  <button
+                    onClick={() => navigate("forum")}
+                    className="station-link"
+                  >
+                    逛逛社区 <ArrowRight size={16} />
                   </button>
                 </div>
               </div>

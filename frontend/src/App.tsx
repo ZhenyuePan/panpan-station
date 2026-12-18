@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import {
   lazy,
   Suspense,
@@ -111,6 +112,11 @@ export default function App() {
   const [replyError, setReplyError] = useState("");
   const [toast, setToast] = useState("");
   const reduced = useReducedMotion();
+  const [homeMode, setHomeMode] = useState<"welcome" | "dive" | "loop">(() =>
+    new URLSearchParams(location.search).get("skip_intro") === "true"
+      ? "loop"
+      : "welcome",
+  );
   const [homeRevealed, setHomeRevealed] = useState(false);
   const chatController = useRef<AbortController | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -153,6 +159,15 @@ export default function App() {
   }, []);
 
   const navigate = useCallback((s: Section) => {
+    if (
+      s === "home" &&
+      location.pathname === "/" &&
+      !new URLSearchParams(location.search).has("entry")
+    ) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    if (s === "home") setHomeMode("dive");
     setSection(s);
     setEntryId(null);
     setDetail(null);
@@ -222,6 +237,11 @@ export default function App() {
   useEffect(() => {
     const pop = () => {
       const id = new URLSearchParams(location.search).get("entry");
+      setHomeMode(
+        new URLSearchParams(location.search).get("skip_intro") === "true"
+          ? "loop"
+          : "dive",
+      );
       setSection(pathSection());
       setEntryId(id);
       setDetail(null);
@@ -229,8 +249,13 @@ export default function App() {
       if (id) void getDetail(id);
       window.scrollTo({ top: 0, behavior: "instant" });
     };
+    const restoration = history.scrollRestoration;
+    history.scrollRestoration = "manual";
     window.addEventListener("popstate", pop);
-    return () => window.removeEventListener("popstate", pop);
+    return () => {
+      window.removeEventListener("popstate", pop);
+      history.scrollRestoration = restoration;
+    };
   }, []);
 
   useEffect(() => {
@@ -241,10 +266,6 @@ export default function App() {
     document.documentElement.dataset.view =
       section === "home" && !entryId ? "home" : "page";
   }, [section, entryId]);
-
-  // Home owns the opening (curtain -> dive -> +2s reveal) and reports reveal
-  // upward for navbar visibility; Home itself resets or immediately confirms
-  // reveal on mount depending on whether the intro is skipped.
 
   useEffect(() => {
     if (!toast) return;
@@ -639,6 +660,7 @@ export default function App() {
         overMedia={overMedia}
         visible={!!entryId || section !== "home" || homeRevealed}
         onNavigate={navigate}
+        onAssistant={() => openChat()}
         onSearch={() => setSearchOpen(true)}
         onLogin={() => setLogin(true)}
         onProfile={() => setProfileOpen(true)}
@@ -679,6 +701,8 @@ export default function App() {
             />
           ) : section === "home" ? (
             <HomeView
+              mode={homeMode}
+              loadError={loadError}
               entries={entries}
               threads={threads}
               loading={loading}
@@ -742,11 +766,17 @@ export default function App() {
         </Suspense>
       </div>
 
-      {section !== "home" && <Footer onNavigate={navigate} stats={stats} />}
+      {(section !== "home" || entryId) && (
+        <Footer onNavigate={navigate} stats={stats} />
+      )}
 
       {!chatOpen && (!!entryId || section !== "home" || homeRevealed) && (
         <button
-          className="fixed bottom-6 right-6 z-[950] flex items-center gap-2.5 rounded-full border border-blue-200/90 bg-white/95 py-2 pl-3 pr-4 text-sm font-medium text-gray-800 shadow-[0_8px_28px_-6px_rgba(0,82,217,0.28)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-[#0052d9] hover:text-[#0052d9] hover:shadow-[0_12px_32px_-6px_rgba(0,82,217,0.36)]"
+          className={cn(
+            "station-bot fixed bottom-6 right-6 z-[950] flex items-center gap-2.5 rounded-full border border-blue-200/90 bg-white/95 py-2 pl-3 pr-4 text-sm font-medium text-gray-800 shadow-[0_8px_28px_-6px_rgba(0,82,217,0.28)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-[#0052d9] hover:text-[#0052d9] hover:shadow-[0_12px_32px_-6px_rgba(0,82,217,0.36)]",
+            entryId && "compact",
+            (entryId || section !== "home") && "hidden md:flex",
+          )}
           aria-label="打开小潘助手"
           onClick={() => openChat()}
         >
@@ -838,7 +868,7 @@ export default function App() {
 
       {toast && (
         <div
-          className="fixed bottom-24 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm text-white shadow-xl"
+          className="fixed bottom-24 left-1/2 z-[1300] flex -translate-x-1/2 items-center gap-2 rounded-md bg-navy px-5 py-2.5 text-sm text-white shadow-xl"
           role="status"
         >
           <Check className="h-4 w-4 text-aqua" />

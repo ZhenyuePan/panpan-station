@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { LogOut, Menu, Search, Settings2, UserRound, X } from "lucide-react";
+import MiniBot from "./MiniBot";
 import UserAvatar from "./UserAvatar";
 import { cn } from "@/lib/utils";
 import type { Section, User } from "@/types";
@@ -19,6 +20,7 @@ export default function Navbar({
   overMedia,
   visible = true,
   onNavigate,
+  onAssistant,
   onSearch,
   onLogin,
   onProfile,
@@ -30,6 +32,7 @@ export default function Navbar({
   overMedia: boolean;
   visible?: boolean;
   onNavigate: (s: Section) => void;
+  onAssistant: () => void;
   onSearch: () => void;
   onLogin: () => void;
   onProfile: () => void;
@@ -63,6 +66,7 @@ export default function Navbar({
 
   useEffect(() => setOpen(false), [section, entryId]);
 
+  const mobileAssistant = section !== "home" || !!entryId;
   const solid = scrolled || !overMedia || open;
   const dark = solid || section === "home";
   const go = (s: Section) => {
@@ -75,15 +79,16 @@ export default function Navbar({
   return (
     <header
       className={cn(
-        "fixed inset-x-0 top-0 z-[1000] transition-all duration-300",
+        "station-nav fixed inset-x-0 top-0 z-[1000] transition-all duration-300",
         solid
-          ? "border-b border-tide-200 bg-white/85 shadow-sm backdrop-blur-md"
-          : "border-b border-transparent",
+          ? "border-b border-tide-200 bg-[#f3f7fc]/95 backdrop-blur-md"
+          : "border-b border-transparent bg-gradient-to-b " +
+              (dark ? "from-white/95 via-white/65" : "from-navy/60"),
       )}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <button
-          className="flex items-center gap-3"
+          className="flex items-center gap-2"
           onClick={() => go("home")}
           aria-label="返回首页"
         >
@@ -92,7 +97,10 @@ export default function Navbar({
             alt=""
             width={34}
             height={34}
-            className="h-[34px] w-[34px] rounded-full border border-white/40 object-cover"
+            className={cn(
+              "h-[34px] w-[34px] rounded-full border border-white/40 object-cover",
+              (mobileAssistant || user) && "hidden sm:block",
+            )}
           />
           <span
             className={cn(
@@ -132,7 +140,19 @@ export default function Navbar({
           ))}
         </nav>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-0 sm:gap-1.5">
+          {mobileAssistant && (
+            <button
+              className="flex items-center justify-center md:hidden"
+              aria-label="打开小潘助手"
+              onClick={() => {
+                setOpen(false);
+                onAssistant();
+              }}
+            >
+              <MiniBot />
+            </button>
+          )}
           <button
             className={cn(
               "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors",
@@ -154,13 +174,13 @@ export default function Navbar({
             </kbd>
           </button>
           {user ? (
-            <div className="ml-1 flex items-center gap-1.5">
+            <div className="flex items-center sm:ml-1 sm:gap-1.5">
               <button
                 type="button"
                 onClick={onProfile}
                 aria-label="打开个人资料与头像设置"
                 className={cn(
-                  "flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs font-medium transition-colors",
+                  "flex items-center gap-2 rounded-full border py-1 pl-1 pr-1 sm:pr-3 text-xs font-medium transition-colors",
                   dark
                     ? "border-gray-200 bg-white/95 text-ink hover:border-[#0052d9]"
                     : "border-white/30 bg-white/15 text-white hover:bg-white/25",
@@ -201,10 +221,10 @@ export default function Navbar({
             </div>
           ) : (
             <button
-              className="ml-1 flex items-center gap-1.5 rounded-full bg-ink px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#0052d9]"
+              className="flex items-center gap-1.5 rounded-full bg-ink px-2 sm:px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#0052d9]"
               onClick={onLogin}
             >
-              <UserRound className="h-4 w-4" />
+              <UserRound className="hidden h-4 w-4 sm:block" />
               登录
             </button>
           )}

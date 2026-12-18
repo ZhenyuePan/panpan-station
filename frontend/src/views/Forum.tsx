@@ -81,19 +81,19 @@ export default function Forum({
   }, [threads, query, tag, sort]);
 
   return (
-    <div className="min-h-screen bg-[#f7f9fc] pb-20 pt-16 text-ink">
+    <div className="publication forum min-h-screen pb-20 pt-16 text-ink">
       {/* Clean GitHub Discussions / V2EX style header strip */}
-      <header className="border-b border-gray-200/80 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-10">
+      <header className="publication-header">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-8 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-10">
           <div>
-            <p className="p3r-display text-[10px] text-[#0052d9]">
-              The Community
+            <p className="p3r-display text-[10px] text-electric">
+              02 / Community
             </p>
             <div className="mt-2 flex items-center gap-3">
               <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
                 社区
               </h1>
-              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-[#0052d9]">
+              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-electric">
                 {threads.length} 个话题
               </span>
             </div>
@@ -104,7 +104,7 @@ export default function Forum({
 
           <Button
             onClick={onCompose}
-            className="w-fit rounded-lg bg-[#0052d9] px-5 text-white shadow-sm hover:bg-[#003cab]"
+            className="w-fit rounded-lg bg-electric px-5 text-white shadow-sm hover:bg-[#003cab]"
           >
             <MessageSquarePlus className="h-4 w-4" />
             发起讨论
@@ -113,9 +113,9 @@ export default function Forum({
       </header>
 
       {/* Main 2-column discussion board */}
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="mx-auto grid max-w-[1200px] gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px]">
         <main aria-live="polite">
-          <div className="overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          <div className="publication-list">
             {/* Board toolbar: node tabs + search + sort */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/70 px-4 py-3">
               <div
@@ -130,7 +130,7 @@ export default function Forum({
                   className={cn(
                     "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                     !tag
-                      ? "bg-[#0052d9] text-white shadow-sm"
+                      ? "bg-electric text-white shadow-sm"
                       : "text-gray-600 hover:bg-white hover:text-gray-900",
                   )}
                 >
@@ -146,7 +146,7 @@ export default function Forum({
                     className={cn(
                       "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                       tag === node
-                        ? "bg-[#0052d9] text-white shadow-sm"
+                        ? "bg-electric text-white shadow-sm"
                         : "text-gray-600 hover:bg-white hover:text-gray-900",
                     )}
                   >
@@ -184,7 +184,7 @@ export default function Forum({
                     className={cn(
                       "rounded-md px-2.5 py-1 font-medium transition-colors",
                       sort === "latest"
-                        ? "bg-blue-50 text-[#0052d9]"
+                        ? "bg-blue-50 text-electric"
                         : "text-gray-500 hover:text-gray-800",
                     )}
                   >
@@ -196,7 +196,7 @@ export default function Forum({
                     className={cn(
                       "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
                       sort === "hot"
-                        ? "bg-blue-50 text-[#0052d9]"
+                        ? "bg-blue-50 text-electric"
                         : "text-gray-500 hover:text-gray-800",
                     )}
                   >
@@ -210,7 +210,9 @@ export default function Forum({
             {/* Thread list */}
             {loadError ? (
               <div className="p-10 text-center">
-                <p className="mb-4 text-sm text-crimson">{loadError}</p>
+                <p className="mb-4 text-sm text-crimson">
+                  暂时无法加载内容，请稍后重试。
+                </p>
                 <Button variant="outline" onClick={onRetry}>
                   重新连接
                 </Button>
@@ -253,7 +255,7 @@ export default function Forum({
                   <Button
                     size="sm"
                     onClick={onCompose}
-                    className="bg-[#0052d9] text-white hover:bg-[#003cab]"
+                    className="bg-electric text-white hover:bg-[#003cab]"
                   >
                     发起讨论
                   </Button>
@@ -286,13 +288,13 @@ export default function Forum({
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-[15px] font-semibold leading-snug text-gray-900 transition-colors group-hover:text-[#0052d9] sm:text-base">
+                            <h2 className="text-[15px] font-semibold leading-snug text-gray-900 transition-colors group-hover:text-electric sm:text-base">
                               {thread.title}
                             </h2>
                             {tags.map((t) => (
                               <span
                                 key={t}
-                                className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-[#0052d9]"
+                                className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-electric"
                               >
                                 {t}
                               </span>
@@ -322,7 +324,7 @@ export default function Forum({
                             className={cn(
                               "inline-flex min-w-[44px] items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
                               thread.replyCount > 0
-                                ? "bg-blue-50 text-[#0052d9]"
+                                ? "bg-blue-50 text-electric"
                                 : "bg-gray-100 text-gray-500",
                             )}
                             aria-label={`${thread.replyCount} 条回复`}
@@ -344,7 +346,7 @@ export default function Forum({
               <button
                 type="button"
                 onClick={onCompose}
-                className="inline-flex items-center gap-1 font-medium text-[#0052d9] hover:underline"
+                className="inline-flex items-center gap-1 font-medium text-electric hover:underline"
               >
                 发起新讨论
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -356,9 +358,9 @@ export default function Forum({
         {/* Right sticky sidebar */}
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           {/* Welcome + stats + CTA */}
-          <section className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          <section className="side-section">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
-              <Sparkles className="h-4 w-4 text-[#0052d9]" />
+              <Sparkles className="h-4 w-4 text-electric" />
               欢迎来到小站社区
             </h2>
             <p className="mt-2 text-xs leading-5 text-gray-600">
@@ -380,7 +382,7 @@ export default function Forum({
             </dl>
             <Button
               onClick={onCompose}
-              className="mt-4 w-full rounded-lg bg-[#0052d9] text-white hover:bg-[#003cab]"
+              className="mt-4 w-full rounded-lg bg-electric text-white hover:bg-[#003cab]"
             >
               <MessageSquarePlus className="h-4 w-4" />
               发起新讨论
@@ -388,9 +390,9 @@ export default function Forum({
           </section>
 
           {/* Nodes / Categories */}
-          <section className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          <section className="side-section">
             <h2 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              <Hash className="h-3.5 w-3.5 text-[#0052d9]" />
+              <Hash className="h-3.5 w-3.5 text-electric" />
               话题板块
             </h2>
             <ul className="space-y-1">
@@ -401,7 +403,7 @@ export default function Forum({
                   className={cn(
                     "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
                     !tag
-                      ? "bg-blue-50 text-[#0052d9]"
+                      ? "bg-blue-50 text-electric"
                       : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
                   )}
                 >
@@ -419,7 +421,7 @@ export default function Forum({
                     className={cn(
                       "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
                       tag === node
-                        ? "bg-blue-50 text-[#0052d9]"
+                        ? "bg-blue-50 text-electric"
                         : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
                     )}
                   >
@@ -434,27 +436,27 @@ export default function Forum({
           </section>
 
           {/* Guidelines */}
-          <section className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          <section className="side-section">
             <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
               发帖小贴士
             </h2>
             <ul className="space-y-2 text-xs leading-5 text-gray-600">
               <li className="flex gap-2">
-                <span className="text-[#0052d9]">•</span>
+                <span className="text-electric">•</span>
                 <span>友善理性交流，欢迎新人来打招呼。</span>
               </li>
               <li className="flex gap-2">
-                <span className="text-[#0052d9]">•</span>
+                <span className="text-electric">•</span>
                 <span>帖子和回复均支持 Markdown 与代码高亮。</span>
               </li>
               <li className="flex gap-2">
-                <span className="text-[#0052d9]">•</span>
+                <span className="text-electric">•</span>
                 <span>
                   为维护交流环境，帖子与回复发布前会经过 AI 安全审核。
                 </span>
               </li>
               <li className="flex gap-2">
-                <span className="text-[#0052d9]">•</span>
+                <span className="text-electric">•</span>
                 <span>右上角注册/登录后即可发帖、回复和点赞。</span>
               </li>
             </ul>

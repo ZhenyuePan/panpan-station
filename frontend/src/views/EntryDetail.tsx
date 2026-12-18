@@ -160,7 +160,12 @@ export default function EntryDetail({
     (user.role === "admin" || user.id === detail.entry.authorId);
 
   return (
-    <div className="min-h-screen bg-[#f7f9fc] pb-24 pt-16 text-ink">
+    <div
+      className={cn(
+        "publication entrydetail min-h-screen pb-24 pt-16 text-ink",
+        isThread && "discussion",
+      )}
+    >
       {/* Crisp top reading progress bar directly beneath the solid navbar */}
       <div
         className="fixed inset-x-0 top-16 z-40 h-[2.5px] bg-gray-200/70"
@@ -181,7 +186,7 @@ export default function EntryDetail({
           <button
             type="button"
             onClick={onBack}
-            className="mb-6 inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition-colors hover:text-[#0052d9]"
+            className="mb-6 inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition-colors hover:text-electric"
           >
             <ChevronLeft className="h-4 w-4" />
             返回列表
@@ -196,7 +201,7 @@ export default function EntryDetail({
               </div>
             ) : (
               <p className="flex items-center gap-2 text-sm text-gray-500">
-                <LoaderCircle className="h-4 w-4 animate-spin text-[#0052d9]" />
+                <LoaderCircle className="h-4 w-4 animate-spin text-electric" />
                 正在打开内容…
               </p>
             )}
@@ -206,12 +211,12 @@ export default function EntryDetail({
         <>
           {/* Clean Editorial Header Band */}
           <header className="border-b border-gray-200/80 bg-white">
-            <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+            <div className="mx-auto max-w-[1112px] px-4 py-8 sm:px-6 sm:py-10">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={onBack}
-                  className="inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition-colors hover:text-[#0052d9]"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition-colors hover:text-electric"
                 >
                   <ChevronLeft className="h-4 w-4" />
                   {backLabel}
@@ -227,7 +232,7 @@ export default function EntryDetail({
                     <button
                       type="button"
                       onClick={onEdit}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:border-[#0052d9] hover:text-[#0052d9]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:border-[#0052d9] hover:text-electric"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       编辑
@@ -249,6 +254,9 @@ export default function EntryDetail({
                 </div>
               )}
 
+              <p className="p3r-display mt-8 text-[10px] text-electric">
+                {isThread ? "02 / Discussion" : "01 / Field Notes"}
+              </p>
               <h1 className="mt-4 max-w-4xl text-2xl font-bold leading-snug tracking-tight text-ink sm:text-4xl sm:leading-[1.25]">
                 {detail.entry.title}
               </h1>
@@ -284,14 +292,14 @@ export default function EntryDetail({
           </header>
 
           {/* 2-Column Main Reading Grid */}
-          <div className="mx-auto grid max-w-6xl gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="mx-auto grid max-w-[1112px] gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-16">
             <main className="min-w-0 space-y-6">
               {/* Collapsible mobile TOC when headings exist */}
-              {headings.length >= 2 && (
+              {!isThread && headings.length >= 2 && (
                 <details className="rounded-xl border border-gray-200/90 bg-white px-5 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] lg:hidden">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-ink">
                     <span className="inline-flex items-center gap-1.5">
-                      <List className="h-4 w-4 text-[#0052d9]" />
+                      <List className="h-4 w-4 text-electric" />
                       文章目录（{headings.length} 节）
                     </span>
                     <span className="text-[11px] font-normal text-gray-400">
@@ -305,7 +313,7 @@ export default function EntryDetail({
                         type="button"
                         onClick={() => scrollToHeading(h.id)}
                         className={cn(
-                          "block w-full truncate rounded py-1 text-left text-xs transition-colors hover:text-[#0052d9]",
+                          "block w-full truncate rounded py-1 text-left text-xs transition-colors hover:text-electric",
                           h.level === 3
                             ? "pl-5 text-gray-500"
                             : "pl-2 text-gray-700",
@@ -319,8 +327,8 @@ export default function EntryDetail({
               )}
 
               {/* Article Paper */}
-              <article className="min-w-0 overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-                <div className="min-w-0 px-5 py-7 sm:px-10 sm:py-10">
+              <article className="min-w-0 overflow-hidden bg-white">
+                <div className="min-w-0 max-w-[760px] py-4">
                   <Suspense
                     fallback={
                       <p className="whitespace-pre-wrap text-sm leading-7 text-gray-600">
@@ -349,7 +357,7 @@ export default function EntryDetail({
                         "inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-medium transition-all",
                         detail.entry.liked
                           ? "border-flame bg-flame/10 text-flame"
-                          : "border-gray-200 bg-white text-gray-700 hover:border-[#0052d9] hover:text-[#0052d9]",
+                          : "border-gray-200 bg-white text-gray-700 hover:border-[#0052d9] hover:text-electric",
                       )}
                     >
                       <Heart
@@ -364,9 +372,9 @@ export default function EntryDetail({
                     <button
                       type="button"
                       onClick={() =>
-                        onChat("帮我总结一下这篇文章的核心观点和关键细节")
+                        onChat("帮我总结一下当前内容的核心观点和关键细节")
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-4 py-1.5 text-sm font-medium text-[#0052d9] transition-colors hover:bg-blue-100/80"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-4 py-1.5 text-sm font-medium text-electric transition-colors hover:bg-blue-100/80"
                     >
                       <Sparkles className="h-4 w-4" />
                       <span>和小潘聊聊这篇</span>
@@ -409,7 +417,7 @@ export default function EntryDetail({
                         <ArrowLeft className="h-3 w-3" />
                         上一篇
                       </span>
-                      <span className="mt-1.5 line-clamp-1 text-sm font-semibold text-ink group-hover:text-[#0052d9]">
+                      <span className="mt-1.5 line-clamp-1 text-sm font-semibold text-ink group-hover:text-electric">
                         {prevEntry.title}
                       </span>
                     </button>
@@ -427,7 +435,7 @@ export default function EntryDetail({
                         下一篇
                         <ArrowRight className="h-3 w-3" />
                       </span>
-                      <span className="mt-1.5 line-clamp-1 text-sm font-semibold text-ink group-hover:text-[#0052d9]">
+                      <span className="mt-1.5 line-clamp-1 text-sm font-semibold text-ink group-hover:text-electric">
                         {nextEntry.title}
                       </span>
                     </button>
@@ -439,12 +447,12 @@ export default function EntryDetail({
               <section
                 id="replies"
                 aria-label="评论与回复"
-                className="scroll-mt-24 overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+                className="scroll-mt-24 overflow-hidden border-t-2 border-navy bg-white"
               >
                 <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 sm:px-8">
                   <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-                    <MessageCircle className="h-4 w-4 text-[#0052d9]" />
-                    一起聊聊
+                    <MessageCircle className="h-4 w-4 text-electric" />
+                    {isThread ? "讨论回复" : "一起聊聊"}
                     <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
                       {detail.replies.length}
                     </span>
@@ -474,6 +482,9 @@ export default function EntryDetail({
                               <span className="font-semibold text-gray-900">
                                 {r.author}
                               </span>
+                              {isThread && r.author === detail.entry.author && (
+                                <span className="text-electric">楼主</span>
+                              )}
                               <span className="text-gray-400">
                                 {formatShortDate(r.created)}
                               </span>
@@ -515,7 +526,7 @@ export default function EntryDetail({
                         type="submit"
                         size="sm"
                         disabled={working || (!!user && !reply.trim())}
-                        className="rounded-lg bg-[#0052d9] px-4 text-white hover:bg-[#003cab]"
+                        className="rounded-lg bg-electric px-4 text-white hover:bg-[#003cab]"
                       >
                         {working ? (
                           <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
@@ -532,10 +543,10 @@ export default function EntryDetail({
 
             {/* Right Sticky Sidebar (Desktop): Interactive TOC + Reading Controls */}
             <aside className="hidden space-y-5 lg:sticky lg:top-24 lg:block lg:self-start">
-              {headings.length >= 2 && (
-                <section className="rounded-xl border border-gray-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              {!isThread && headings.length >= 2 && (
+                <section className="side-section">
                   <h2 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                    <List className="h-3.5 w-3.5 text-[#0052d9]" />
+                    <List className="h-3.5 w-3.5 text-electric" />
                     文章目录
                   </h2>
                   <nav
@@ -553,7 +564,7 @@ export default function EntryDetail({
                             "-ml-px block w-full truncate border-l-2 py-1.5 pr-2 text-left text-xs transition-colors",
                             h.level === 3 ? "pl-5" : "pl-3",
                             active
-                              ? "border-[#0052d9] font-semibold text-[#0052d9]"
+                              ? "border-[#0052d9] font-semibold text-electric"
                               : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900",
                           )}
                           title={h.text}
@@ -567,7 +578,7 @@ export default function EntryDetail({
               )}
 
               {/* Compact reading progress & quick actions */}
-              <section className="rounded-xl border border-gray-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              <section className="side-section">
                 <div className="mb-2 flex items-center justify-between text-xs text-gray-500">
                   <span>阅读进度</span>
                   <span className="font-mono font-semibold text-ink">
@@ -623,8 +634,8 @@ export default function EntryDetail({
 
                   <button
                     type="button"
-                    onClick={() => onChat("帮我解释一下这篇文章的核心观点")}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#0052d9] transition-colors hover:bg-blue-50"
+                    onClick={() => onChat("帮我解释一下当前内容的核心观点")}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-electric transition-colors hover:bg-blue-50"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     问小潘这篇

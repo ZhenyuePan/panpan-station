@@ -54,6 +54,7 @@ export default function Blog({
   user: User | null;
 }) {
   const [sort, setSort] = useState<"latest" | "popular">("latest");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [year, setYear] = useState("");
 
   const { tagList, yearList, totalLikes } = useMemo(() => {
@@ -106,19 +107,19 @@ export default function Blog({
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f9fc] pb-20 pt-16 text-ink">
+    <div className="publication blog min-h-screen pb-20 pt-16 text-ink">
       {/* Clean editorial header strip */}
-      <header className="border-b border-gray-200/80 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-10">
+      <header className="publication-header">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-4 py-8 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-10">
           <div>
-            <p className="p3r-display text-[10px] text-[#0052d9]">
-              The Library
+            <p className="p3r-display text-[10px] text-electric">
+              01 / The Library
             </p>
             <div className="mt-2 flex items-center gap-3">
               <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-                博客
+                技术手记
               </h1>
-              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-[#0052d9]">
+              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-electric">
                 {entries.length} 篇
               </span>
             </div>
@@ -151,7 +152,7 @@ export default function Blog({
             {user?.role === "admin" && (
               <Button
                 onClick={onCompose}
-                className="rounded-lg bg-[#0052d9] px-4 text-white hover:bg-[#003cab]"
+                className="rounded-lg bg-electric px-4 text-white hover:bg-[#003cab]"
               >
                 <Pencil className="h-4 w-4" />
                 写文章
@@ -162,7 +163,15 @@ export default function Blog({
       </header>
 
       {/* Main 2-column blog body */}
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <button
+        className="ml-4 mt-4 min-h-11 border-b border-electric text-sm font-semibold text-electric lg:hidden"
+        aria-expanded={filtersOpen}
+        aria-controls="archive-filters"
+        onClick={() => setFiltersOpen(!filtersOpen)}
+      >
+        {filtersOpen ? "收起筛选 −" : "标签与年份筛选 +"}
+      </button>
+      <div className="mx-auto grid max-w-[1200px] gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px]">
         <main aria-live="polite">
           {/* Toolbar: active filter indicator + sort switch */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -176,7 +185,7 @@ export default function Blog({
                 <button
                   type="button"
                   onClick={() => onTag("")}
-                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 font-medium text-[#0052d9] hover:bg-blue-100"
+                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 font-medium text-electric hover:bg-blue-100"
                 >
                   #{tag}
                   <X className="h-3 w-3" />
@@ -186,7 +195,7 @@ export default function Blog({
                 <button
                   type="button"
                   onClick={() => setYear("")}
-                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 font-medium text-[#0052d9] hover:bg-blue-100"
+                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 font-medium text-electric hover:bg-blue-100"
                 >
                   {year} 年
                   <X className="h-3 w-3" />
@@ -212,7 +221,7 @@ export default function Blog({
                   className={cn(
                     "rounded-md px-3 py-1 font-medium transition-colors",
                     sort === id
-                      ? "bg-[#0052d9] text-white"
+                      ? "bg-electric text-white"
                       : "text-gray-600 hover:text-gray-900",
                   )}
                 >
@@ -224,7 +233,9 @@ export default function Blog({
 
           {loadError ? (
             <div className="rounded-xl border border-gray-200 bg-white p-10 text-center">
-              <p className="mb-4 text-sm text-crimson">{loadError}</p>
+              <p className="mb-4 text-sm text-crimson">
+                暂时无法加载内容，请稍后重试。
+              </p>
               <Button variant="outline" onClick={onRetry}>
                 重新连接
               </Button>
@@ -255,7 +266,7 @@ export default function Blog({
               )}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] divide-y divide-gray-100">
+            <div className="publication-list divide-y divide-gray-100">
               {filtered.map((entry) => {
                 const tags = entry.tags.split(",").filter(Boolean).slice(0, 3);
                 const author = entry.author || "潘潘";
@@ -274,13 +285,12 @@ export default function Blog({
                           onOpen(entry.id);
                         }
                       }}
-                      className="block cursor-pointer px-5 py-6 outline-none focus-visible:bg-blue-50/40 sm:px-6"
+                      className="journal-row cursor-pointer focus-visible:bg-blue-50/40"
                     >
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-400">
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5" />
+                        <time dateTime={entry.created}>
                           {formatDate(entry.created)}
-                        </span>
+                        </time>
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5" />
                           {readingMinutes(entry.body)} 分钟阅读
@@ -298,8 +308,8 @@ export default function Blog({
                                 className={cn(
                                   "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors",
                                   tag === t
-                                    ? "bg-[#0052d9] text-white"
-                                    : "bg-blue-50 text-[#0052d9] hover:bg-blue-100",
+                                    ? "bg-electric text-white"
+                                    : "bg-blue-50 text-electric hover:bg-blue-100",
                                 )}
                               >
                                 {t}
@@ -309,7 +319,7 @@ export default function Blog({
                         )}
                       </div>
 
-                      <h2 className="mt-2.5 text-lg font-bold leading-snug text-gray-900 transition-colors group-hover:text-[#0052d9] sm:text-xl">
+                      <h2 className="mt-2.5 text-lg font-bold leading-snug text-gray-900 transition-colors group-hover:text-electric sm:text-xl">
                         {entry.title}
                       </h2>
 
@@ -331,7 +341,7 @@ export default function Blog({
                             {entry.replyCount}
                           </span>
                         </div>
-                        <span className="inline-flex items-center gap-1 font-medium text-[#0052d9] opacity-75 transition-all group-hover:translate-x-0.5 group-hover:opacity-100">
+                        <span className="inline-flex items-center gap-1 font-medium text-electric opacity-75 transition-all group-hover:translate-x-0.5 group-hover:opacity-100">
                           阅读全文
                           <ArrowRight className="h-3.5 w-3.5" />
                         </span>
@@ -345,9 +355,15 @@ export default function Blog({
         </main>
 
         {/* Right sticky sidebar */}
-        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
+        <aside
+          id="archive-filters"
+          className={cn(
+            "order-first min-w-0 space-y-5 lg:sticky lg:top-24 lg:order-last lg:block lg:self-start",
+            !filtersOpen && "hidden",
+          )}
+        >
           {/* Author mini card */}
-          <section className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          <section className="side-section hidden lg:block">
             <div className="flex items-center gap-3">
               <img
                 src="/panpan-avatar.jpg"
@@ -387,7 +403,7 @@ export default function Blog({
             <button
               type="button"
               onClick={() => onNavigate("about")}
-              className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-[#0052d9] hover:underline"
+              className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-electric hover:underline"
             >
               了解更多关于我
               <ArrowRight className="h-3.5 w-3.5" />
@@ -395,9 +411,9 @@ export default function Blog({
           </section>
 
           {/* Tag cloud */}
-          <section className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          <section className="side-section">
             <h2 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              <Tag className="h-3.5 w-3.5 text-[#0052d9]" />
+              <Tag className="h-3.5 w-3.5 text-electric" />
               标签目录
             </h2>
             <div
@@ -412,8 +428,8 @@ export default function Blog({
                 className={cn(
                   "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                   !tag
-                    ? "bg-[#0052d9] text-white"
-                    : "bg-gray-100 text-gray-600 hover:bg-blue-50 hover:text-[#0052d9]",
+                    ? "bg-electric text-white"
+                    : "bg-gray-100 text-gray-600 hover:bg-blue-50 hover:text-electric",
                 )}
               >
                 全部 {entries.length}
@@ -427,8 +443,8 @@ export default function Blog({
                   className={cn(
                     "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                     tag === t
-                      ? "bg-[#0052d9] text-white"
-                      : "bg-gray-100 text-gray-600 hover:bg-blue-50 hover:text-[#0052d9]",
+                      ? "bg-electric text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-blue-50 hover:text-electric",
                   )}
                 >
                   {t}
@@ -440,9 +456,9 @@ export default function Blog({
 
           {/* Year archive */}
           {yearList.length > 0 && (
-            <section className="rounded-xl border border-gray-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+            <section className="side-section">
               <h2 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                <Calendar className="h-3.5 w-3.5 text-[#0052d9]" />
+                <Calendar className="h-3.5 w-3.5 text-electric" />
                 时间归档
               </h2>
               <ul className="space-y-1">
@@ -454,7 +470,7 @@ export default function Blog({
                       className={cn(
                         "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
                         year === y
-                          ? "bg-blue-50 text-[#0052d9]"
+                          ? "bg-blue-50 text-electric"
                           : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
                       )}
                     >
