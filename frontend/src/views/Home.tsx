@@ -1,489 +1,199 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Heart, MessageCircle } from "lucide-react";
-import VideoHero from "@/components/p3r/VideoHero";
-import WaveCurtain from "@/components/p3r/WaveCurtain";
-import ScrollCue from "@/components/p3r/ScrollCue";
-import Footer from "@/components/Footer";
-import { cn, excerpt } from "@/lib/utils";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  getCachedHeroSources,
-  preloadHeroSources,
-  type HeroSources,
-} from "@/lib/heroMedia";
-import type { Entry, Section, SiteStats } from "@/types";
+  ArrowRight,
+  ArrowUpRight,
+  MessagesSquare,
+  Sparkles,
+} from "lucide-react";
+import VideoHero, { type HomeMode } from "@/components/p3r/VideoHero";
+import Footer from "@/components/Footer";
+import ArticleCard from "@/components/ArticleCard";
+import { ListingState } from "@/components/Listing";
+import { entryUrl } from "@/lib/entries";
+import { follow, type Navigate } from "@/lib/routes";
+import type { SiteStats, Summary } from "@/types";
 
-const formatDotDate = (value: string) => {
-  const d = new Date(value);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}.${m}.${day}`;
+type Props = {
+  mode: HomeMode;
+  entries: Summary[];
+  threads: Summary[];
+  loading: boolean;
+  forumLoading: boolean;
+  loadError: string;
+  forumError: string;
+  onRetry: () => void;
+  navigate: Navigate;
+  openEntry: (id: string) => void;
+  onChat: () => void;
+  reduced: boolean;
+  onRevealed: (v: boolean) => void;
+  stats: SiteStats | null;
 };
-
-const readingMinutes = (body: string) =>
-  Math.max(1, Math.round(body.replace(/\s+/g, "").length / 400));
 
 export default function Home({
   mode,
-  loadError,
   entries,
   threads,
   loading,
+  forumLoading,
+  loadError,
+  forumError,
+  onRetry,
   navigate,
   openEntry,
   onChat,
   reduced,
   onRevealed,
   stats,
-}: {
-  mode: "welcome" | "dive" | "loop";
-  loadError: string;
-  entries: Entry[];
-  threads: Entry[];
-  loading: boolean;
-  navigate: (s: Section) => void;
-  openEntry: (id: string) => void;
-  onChat: (prompt?: string) => void;
-  reduced: boolean;
-  onRevealed: (v: boolean) => void;
-  stats?: SiteStats | null;
-}) {
-  const welcome = mode === "welcome" && !reduced;
-  const [failed, setFailed] = useState(false);
-  const still = reduced || failed;
-  const skipIntro = mode === "loop";
-  const introRef = useRef<HTMLVideoElement>(null);
-  const loopRef = useRef<HTMLVideoElement>(null);
-  const aboutRef = useRef<HTMLElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [curtainDone, setCurtainDone] = useState(!welcome);
-  const [loopOn, setLoopOn] = useState(skipIntro);
-  const [revealed, setRevealed] = useState(!welcome);
-  const [titleReady, setTitleReady] = useState(skipIntro || reduced);
-  const [tab, setTab] = useState<"latest" | "popular">("latest");
-  // Capture sources ONCE on mount (never mutate src on a mounted <video>, which
-  // would trigger a reload flash). Background preload warms RAM Blob URLs for
-  // subsequent SPA returns to Home.
-  const [sources] = useState<HeroSources>(getCachedHeroSources);
-
-  useEffect(() => {
-    if (!reduced) void preloadHeroSources();
-  }, [reduced]);
-
-  const likeCount = useMemo(
-    () => [...entries, ...threads].reduce((n, e) => n + e.likes, 0),
-    [entries, threads],
+}: Props) {
+  const [popular, setPopular] = useState(false);
+  const [visible, setVisible] = useState(mode !== "welcome" || reduced);
+  const reveal = useCallback(
+    (value: boolean) => {
+      setVisible(value);
+      onRevealed(value);
+    },
+    [onRevealed],
   );
-
+  const feed = useRef<HTMLDivElement>(null);
   const featured = useMemo(() => {
-    const list =
-      tab === "popular"
-        ? [...entries].sort(
-            (a, b) =>
-              b.likes + b.replyCount - (a.likes + a.replyCount) ||
-              b.created.localeCompare(a.created),
-          )
-        : entries;
-    return list.slice(0, 3);
-  }, [entries, tab]);
-
-  const onCurtainDone = useCallback(() => setCurtainDone(true), []);
-  useEffect(() => {
-    onRevealed(revealed);
-    if (!revealed) document.body.classList.add("p3r-home-locked");
-    return () => document.body.classList.remove("p3r-home-locked");
-  }, [revealed, onRevealed]);
-
-  useEffect(() => {
-    if (still) {
-      setCurtainDone(true);
-      setRevealed(true);
-      setTitleReady(true);
-      return;
-    }
-    if (!curtainDone) return;
-    const intro = introRef.current;
-    const loop = loopRef.current;
-    if (!loop) return;
-    let disposed = false;
-    let frame = 0;
-    const fallback = () => {
-      if (!disposed) setFailed(true);
-    };
-    const startLoop = () => {
-      loop
-        .play()
-        .then(() => {
-          if (!disposed) frame = requestAnimationFrame(() => setLoopOn(true));
-        })
-        .catch(fallback);
-    };
-    const reveal = () => {
-      setRevealed(true);
-      setTitleReady(true);
-    };
-    const timer = window.setTimeout(reveal, skipIntro ? 0 : 2000);
-    // A stalled request may never reject play() or fire an error event.
-    const watchdog = window.setTimeout(() => {
-      if (!document.hidden && (loop.paused || loop.readyState < 2)) fallback();
-    }, 12000);
-    if (intro) {
-      intro.addEventListener("ended", startLoop);
-      intro.play().catch(fallback);
-    } else startLoop();
-    return () => {
-      disposed = true;
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-      clearTimeout(watchdog);
-      intro?.removeEventListener("ended", startLoop);
-    };
-  }, [curtainDone, skipIntro, still]);
-
-  // Subtle scroll reveal for editorial sections
-  useEffect(() => {
-    const node = contentRef.current;
-    if (!node) return;
-    const reveals = node.querySelectorAll<HTMLElement>(".p3r-reveal");
-    if (reduced) {
-      reveals.forEach((n) => n.classList.add("is-visible"));
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (list) => {
-        for (const item of list) {
-          if (item.isIntersecting) {
-            item.target.classList.add("is-visible");
-            observer.unobserve(item.target);
-          }
-        }
-      },
-      { rootMargin: "0px 0px 160px 0px", threshold: 0.05 },
-    );
-    reveals.forEach((n) => observer.observe(n));
-    return () => observer.disconnect();
-  }, [loading, reduced, revealed]);
-
-  const scrollToAbout = () => {
-    aboutRef.current?.scrollIntoView({
-      behavior: reduced ? "auto" : "smooth",
-    });
-  };
-
+    const items = popular
+      ? [...entries].sort(
+          (a, b) => b.likes + b.replyCount - a.likes - a.replyCount,
+        )
+      : entries;
+    return items.slice(0, 3);
+  }, [entries, popular]);
   return (
-    <div className="relative flex min-h-screen flex-col">
-      {welcome && !curtainDone && <WaveCurtain onDone={onCurtainDone} />}
-
-      <div ref={contentRef} className="relative z-10 flex flex-1 flex-col">
-        {/* ---- Hero First View (Official P3R framing) ---- */}
-        <section
-          className="station-hero relative h-screen overflow-hidden bg-white"
-          aria-label="小站首屏"
+    <>
+      <main>
+        <VideoHero
+          mode={mode}
+          reduced={reduced}
+          navigate={navigate}
+          onRevealed={reveal}
+          onScroll={() => {
+            if (feed.current)
+              window.scrollTo({
+                top:
+                  feed.current.offsetTop - (window.innerWidth < 768 ? 60 : 68),
+              });
+          }}
+        />
+        <div
+          id="home-feed"
+          ref={feed}
+          className="station-wrap home-feed"
+          inert={!visible}
         >
-          <VideoHero
-            reduced={still}
-            onFailure={() => setFailed(true)}
-            loopOn={loopOn}
-            skipIntro={skipIntro}
-            sources={sources}
-            introRef={introRef}
-            loopRef={loopRef}
-          />
-          {welcome && !revealed && (
-            <div className="p3r-centertext relative z-10 flex h-full w-full items-center justify-center px-6 text-center text-ink">
-              <div className="max-w-2xl">
-                <p className="text-3xl font-semibold tracking-[0.12em] sm:text-4xl">
-                  你好，我等待已久的人。
-                </p>
-                <p className="mt-6 text-base leading-8 tracking-[0.08em] text-ink/70 sm:text-lg">
-                  欢迎来到潘潘的小站。
-                  <br />
-                  很高兴和你分享我的故事。
-                </p>
+          <aside className="home-rail">
+            <section className="surface home-intro">
+              <img
+                src="/panpan-avatar.jpg"
+                loading="lazy"
+                width={68}
+                height={68}
+                alt=""
+              />
+              <h2>
+                你好，我是潘潘<span>。</span>
+              </h2>
+              <p>
+                喜欢把读过的源码和做过的实验写成笔记。最近在研究 AI
+                推理引擎、缓存和分布式存储。
+              </p>
+              <a
+                className="station-link"
+                href="/about"
+                onClick={(e) => follow(e, () => navigate("about"))}
+              >
+                关于我
+                <ArrowUpRight size={16} />
+              </a>
+              <button className="station-link" onClick={onChat}>
+                <Sparkles size={16} />
+                问问小潘
+              </button>
+            </section>
+            <section className="side-panel surface home-forum">
+              <h2>
+                <MessagesSquare />
+                社区新话题
+              </h2>
+              <ListingState
+                loading={forumLoading}
+                error={forumError}
+                retry={onRetry}
+                empty={!threads.length}
+                forum
+              />
+              {threads.slice(0, 3).map((thread) => (
+                <a
+                  key={thread.id}
+                  href={entryUrl(thread.id)}
+                  onClick={(e) => follow(e, () => openEntry(thread.id))}
+                >
+                  <strong>{thread.title}</strong>
+                  <span>
+                    {thread.author} ·{" "}
+                    {thread.replyCount > 0
+                      ? thread.replyCount + " 条回复"
+                      : "等你来聊"}
+                  </span>
+                </a>
+              ))}
+              <a
+                href="/forum"
+                className="station-link"
+                onClick={(e) => follow(e, () => navigate("forum"))}
+              >
+                进入社区
+                <ArrowRight size={16} />
+              </a>
+            </section>
+          </aside>
+          <section className="listing-feed" aria-label="文章推荐">
+            <div className="home-feed-head">
+              <h2>
+                技术手记<b>.</b>
+              </h2>
+              <div className="sort-options" role="group" aria-label="文章筛选">
+                <button
+                  aria-pressed={!popular}
+                  onClick={() => setPopular(false)}
+                >
+                  最新发布
+                </button>
+                <button aria-pressed={popular} onClick={() => setPopular(true)}>
+                  热门精选
+                </button>
               </div>
             </div>
-          )}
-
-          {revealed && (
-            <>
-              {titleReady && (
-                <div className="hero-type">
-                  <h1 aria-label="Panpan Station">
-                    <span>PANPAN</span>
-                    <span>
-                      STATION<b>.</b>
-                    </span>
-                  </h1>
-                  <p>一起折腾点有意思的。</p>
-                  <small>Notes / Code / Life</small>
-                </div>
-              )}
-              <ScrollCue onClick={scrollToAbout} />
-            </>
-          )}
-        </section>
-
-        {revealed && (
-          <>
-            {/* ---- Band 1: Introduction (Official P3R Ice Mist -> Story Sky) ---- */}
-            <section
-              ref={aboutRef}
-              id="about"
-              aria-label="关于潘潘"
-              className="relative overflow-hidden bg-gradient-to-b from-[#e5eef6] via-[#d3e2f0] to-[#c2d6ea] pt-24 sm:pt-32"
+            <ListingState
+              loading={loading}
+              error={loadError}
+              retry={onRetry}
+              empty={!entries.length}
+            />
+            {featured.map((entry) => (
+              <ArticleCard
+                key={entry.id}
+                entry={entry}
+                onOpen={openEntry}
+                onTag={(tag) => navigate("blog", { tag })}
+              />
+            ))}
+            <a
+              href="/blog"
+              className="station-link home-all"
+              onClick={(e) => follow(e, () => navigate("blog"))}
             >
-              <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 sm:px-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
-                {/* Left editorial copy + SPEC-style hairline profile + P3R gradient pill CTA */}
-                <div className="p3r-reveal">
-                  <p className="p3r-display text-[10px] text-[#0089db]">
-                    01 / Behind the station
-                  </p>
-                  <h2 className="p3r-editorial-title mt-3 text-5xl leading-none sm:text-6xl lg:text-[68px]">
-                    Introduction
-                  </h2>
-
-                  <div className="mt-8 space-y-4 text-[15px] leading-8 text-ink/90 sm:text-base">
-                    <p>
-                      你好，我是潘潘。喜欢研究底层技术，也喜欢把脑海里的想法变成能摸得到、用得上的东西。
-                    </p>
-                    <p>
-                      这个小站用来存放学习笔记、开源源码阅读记录和各种小实验。最近的探索围绕
-                      AI 推理引擎、缓存与分布式存储展开。
-                    </p>
-                  </div>
-
-                  {/* Official P3R SPEC-style clean hairline profile list */}
-                  <dl className="mt-8 divide-y divide-ink/15 border-y border-ink/15 text-sm">
-                    <div className="grid grid-cols-[88px_1fr] gap-4 py-3">
-                      <dt className="font-semibold text-ink/60">站长</dt>
-                      <dd className="text-ink">潘潘 · Human behind the code</dd>
-                    </div>
-                    <div className="grid grid-cols-[88px_1fr] gap-4 py-3">
-                      <dt className="font-semibold text-ink/60">正在折腾</dt>
-                      <dd className="text-ink">
-                        vLLM · SGLang · Mooncake · AI Infrastructure
-                      </dd>
-                    </div>
-                    <div className="grid grid-cols-[88px_1fr] gap-4 py-3">
-                      <dt className="font-semibold text-ink/60">小站记录</dt>
-                      <dd className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink">
-                        <span>
-                          <strong className="font-bold">
-                            {entries.length}
-                          </strong>{" "}
-                          篇文章
-                        </span>
-                        <span className="text-ink/25">/</span>
-                        <span>
-                          <strong className="font-bold">
-                            {threads.length}
-                          </strong>{" "}
-                          个讨论
-                        </span>
-                        <span className="text-ink/25">/</span>
-                        <span>
-                          <strong className="font-bold">{likeCount}</strong>{" "}
-                          次获赞
-                        </span>
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4">
-                    <button
-                      type="button"
-                      onClick={() => navigate("about")}
-                      className="station-link"
-                    >
-                      <span>了解更多关于我</span>
-                      <ArrowRight className="h-4 w-4 stroke-[1.75]" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChat()}
-                      className="group inline-flex items-center gap-2 py-2 text-sm font-semibold tracking-wide text-ink transition-colors hover:text-[#0089db]"
-                    >
-                      <span>问问小潘助手</span>
-                      <ArrowRight className="h-4 w-4 stroke-[1.75] transition-transform group-hover:translate-x-1" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Right sharp 0px-radius architectural portrait frame (P3R character/story framing) */}
-                <div className="p3r-reveal flex justify-center lg:justify-end">
-                  <button
-                    type="button"
-                    onClick={() => navigate("about")}
-                    className="portrait group block w-full max-w-[360px] text-left"
-                    aria-label="进入关于我页面"
-                  >
-                    <div className="relative border border-ink/15 bg-white p-3 transition-transform duration-300 group-hover:-translate-y-1">
-                      <div className="overflow-hidden bg-[#e5eef6]">
-                        <img
-                          src="/panpan-avatar.jpg"
-                          alt="潘潘的头像"
-                          width={360}
-                          height={360}
-                          loading="lazy"
-                          decoding="async"
-                          className="aspect-square w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                        />
-                      </div>
-                      <div className="mt-3 flex items-center justify-between px-1 pb-0.5 text-ink">
-                        <div>
-                          <p className="text-sm font-bold tracking-wider">
-                            Panpan
-                          </p>
-                          <p className="text-[11px] tracking-widest text-ink/55">
-                            STATION MASTER
-                          </p>
-                        </div>
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wider text-ink/80 transition-colors group-hover:text-[#0089db]">
-                          PROFILE
-                          <ArrowRight className="h-3.5 w-3.5 stroke-[1.75] transition-transform group-hover:translate-x-1" />
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Official P3R Dark Hour hairline epigraph + giant stroked watermark */}
-              <div className="mt-20 flex flex-col items-center sm:mt-28">
-                <div className="h-12 w-px bg-ink/55" aria-hidden="true" />
-                <p className="mt-4 text-center font-serif text-xs leading-6 tracking-[0.14em] text-ink/75 sm:text-sm">
-                  Station Archive
-                  <br />
-                  While I read, I build
-                  <br />
-                  Stay curious
-                </p>
-                <div
-                  className="p3r-watermark mt-8 w-full overflow-hidden text-center text-[17vw] leading-none"
-                  aria-hidden="true"
-                >
-                  PANPAN
-                </div>
-              </div>
-            </section>
-
-            {/* ---- Band 2: Library (Pure White Editorial Blog Showcase like P3R BUY NOW!) ---- */}
-            <section
-              aria-label="最新文章"
-              className="bg-white px-6 py-24 sm:px-10 sm:py-28"
-            >
-              <div className="mx-auto max-w-6xl">
-                <div className="p3r-reveal text-center">
-                  <span className="p3r-display text-[11px] text-electric">
-                    02 / ARCHIVE
-                  </span>
-                  <h2 className="p3r-editorial-title mt-4 text-5xl leading-none sm:text-6xl">
-                    Library
-                  </h2>
-                  <p className="mt-4 text-sm text-ink/70 sm:text-base">
-                    技术笔记、源码阅读记录，以及值得留下的思考瞬间。
-                  </p>
-                </div>
-
-                {/* Official P3R sharp 0px-radius rectangular 2-column tab bar with downward caret */}
-                <div
-                  className="mx-auto mt-10 grid max-w-2xl grid-cols-2"
-                  role="tablist"
-                  aria-label="文章筛选"
-                >
-                  {(
-                    [
-                      ["latest", "最新发布"],
-                      ["popular", "热门精选"],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === id}
-                      onClick={() => setTab(id)}
-                      className={cn(
-                        "p3r-tab py-3.5 text-center text-sm tracking-widest sm:py-4 sm:text-base",
-                        tab === id && "p3r-tab-active",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {loading ? (
-                  <p className="py-16 text-center text-sm text-ink/55">
-                    正在整理书架…
-                  </p>
-                ) : (
-                  <div className="archive-list">
-                    {featured.length === 0 && (
-                      <p className="py-10 text-center text-ink/70">
-                        {loadError
-                          ? "文章暂时无法加载，请稍后重试。"
-                          : "第一篇笔记正在准备中。"}
-                      </p>
-                    )}
-                    {featured.map((entry, idx) => (
-                      <button
-                        key={entry.id}
-                        onClick={() => openEntry(entry.id)}
-                      >
-                        <time dateTime={entry.created}>
-                          {formatDotDate(entry.created)}
-                        </time>
-                        <div>
-                          <h3>{entry.title}</h3>
-                          {idx === 0 && (
-                            <p className="mt-3 line-clamp-2 text-sm leading-7 text-ink/70">
-                              {excerpt(entry.body, 140)}
-                            </p>
-                          )}
-                          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink/70">
-                            {entry.tags
-                              .split(",")
-                              .filter(Boolean)
-                              .slice(0, 2)
-                              .join(" / ")}{" "}
-                            · {readingMinutes(entry.body)} 分钟阅读
-                            <span className="inline-flex items-center gap-1">
-                              <Heart size={14} />
-                              {entry.likes}
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <MessageCircle size={14} />
-                              {entry.replyCount}
-                            </span>
-                          </div>
-                        </div>
-                        <ArrowRight aria-hidden="true" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="mt-12 flex flex-wrap justify-center gap-8">
-                  <button
-                    onClick={() => navigate("blog")}
-                    className="station-link"
-                  >
-                    进入博客书架 <ArrowRight size={16} />
-                  </button>
-                  <button
-                    onClick={() => navigate("forum")}
-                    className="station-link"
-                  >
-                    逛逛社区 <ArrowRight size={16} />
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            <Footer onNavigate={navigate} stats={stats} />
-          </>
-        )}
-      </div>
-    </div>
+              全部文章 <ArrowRight size={16} />
+            </a>
+          </section>
+        </div>
+      </main>
+      {visible && <Footer onNavigate={navigate} stats={stats} />}
+    </>
   );
 }

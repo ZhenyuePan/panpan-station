@@ -17,6 +17,22 @@ export type Entry = {
   replyCount: number;
   liked?: boolean;
 };
+export type Summary = Pick<
+  Entry,
+  | "id"
+  | "kind"
+  | "title"
+  | "tags"
+  | "author"
+  | "authorAvatar"
+  | "created"
+  | "likes"
+  | "replyCount"
+> & {
+  characters: number;
+  preview: string;
+  recentReplies?: Pick<Reply, "author" | "authorAvatar" | "created">[];
+};
 export type Reply = {
   id: string;
   body: string;
@@ -70,6 +86,9 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
       ...options?.headers,
     },
   });
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("暂时无法连接小站，请稍后重试");
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "网络连接出了点问题");
   return data as T;

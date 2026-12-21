@@ -1,273 +1,267 @@
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, Menu, Search, Settings2, UserRound, X } from "lucide-react";
-import MiniBot from "./MiniBot";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Menu,
+  Moon,
+  Search,
+  Settings2,
+  Sun,
+  UserRound,
+  X,
+} from "lucide-react";
+import AssistantAvatar from "./AssistantAvatar";
 import UserAvatar from "./UserAvatar";
 import { cn } from "@/lib/utils";
+import { follow, sectionUrl } from "@/lib/routes";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Section, User } from "@/types";
 
+const searchShortcut = /Mac|iPhone|iPad/.test(navigator.platform)
+  ? "⌘ K"
+  : "Ctrl K";
 export const navItems: { id: Section; label: string; en: string }[] = [
-  { id: "home", label: "首页", en: "THE STATION" },
-  { id: "blog", label: "博客", en: "THE LIBRARY" },
-  { id: "forum", label: "社区", en: "THE COMMUNITY" },
-  { id: "about", label: "关于", en: "BEHIND THE STATION" },
+  { id: "home", label: "首页", en: "Home" },
+  { id: "blog", label: "博客", en: "Journal" },
+  { id: "forum", label: "社区", en: "Community" },
+  { id: "about", label: "关于", en: "About" },
 ];
+
+function ThemeSwitch() {
+  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const [choice, setChoice] = useState(() => {
+    try {
+      return localStorage.getItem("panpan:theme");
+    } catch {
+      return null;
+    }
+  });
+  const dark = choice ? choice === "dark" : systemDark;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark ? "#0e1827" : "#f2f6fc");
+  }, [dark]);
+  function toggle() {
+    const next = dark ? "light" : "dark";
+    setChoice(next);
+    try {
+      localStorage.setItem("panpan:theme", next);
+    } catch {
+      /* Use the current tab. */
+    }
+  }
+  const label = dark ? "切换到浅色模式" : "切换到深色模式";
+  return (
+    <button
+      className="nav-icon"
+      onClick={toggle}
+      title={label}
+      aria-label={label}
+    >
+      {dark ? <Sun /> : <Moon />}
+    </button>
+  );
+}
+
+type Props = {
+  section: Section;
+  entryId: string | null;
+  user: User | null;
+  overMedia: boolean;
+  visible: boolean;
+  onNavigate: (s: Section) => void;
+  onAssistant: () => void;
+  onSearch: () => void;
+  onLogin: () => void;
+  onProfile: () => void;
+};
 
 export default function Navbar({
   section,
   entryId,
   user,
   overMedia,
-  visible = true,
+  visible,
   onNavigate,
   onAssistant,
   onSearch,
   onLogin,
   onProfile,
-  onLogout,
-}: {
-  section: Section;
-  entryId: string | null;
-  user: User | null;
-  overMedia: boolean;
-  visible?: boolean;
-  onNavigate: (s: Section) => void;
-  onAssistant: () => void;
-  onSearch: () => void;
-  onLogin: () => void;
-  onProfile: () => void;
-  onLogout: () => void;
-}) {
-  const [scrolled, setScrolled] = useState(false);
+}: Props) {
+  const [scrolled, setScrolled] = useState(() => window.scrollY > 12);
   const [open, setOpen] = useState(false);
-
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const header = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    // Home pages inside an inner scroll container, so window.scrollY stays 0;
-    // capture phase catches that container's scroll to solidify the navbar.
-    const onScroll = (e: Event) => {
-      const t = e.target;
-      const y =
-        !t || t === document || t === window
-          ? window.scrollY
-          : ((t as Element).scrollTop ?? 0);
-      setScrolled(y > 10);
-    };
-    onScroll(new Event("scroll"));
-    document.addEventListener("scroll", onScroll, {
-      capture: true,
-      passive: true,
-    });
+    const onScroll = () => setScrolled(window.scrollY > 12);
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      document.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("scroll", onScroll);
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  useEffect(() => setOpen(false), [section, entryId, desktop]);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (e: Event) => {
+      if (!header.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
 
-  useEffect(() => setOpen(false), [section, entryId]);
-
-  const mobileAssistant = section !== "home" || !!entryId;
-  const solid = scrolled || !overMedia || open;
-  const dark = solid || section === "home";
   const go = (s: Section) => {
     setOpen(false);
     onNavigate(s);
   };
-
-  if (!visible) return null;
-
+  const links = navItems.map(({ id, label, en }) => (
+    <a
+      key={id}
+      href={sectionUrl(id)}
+      aria-current={
+        section === id || (section === "life" && id === "about")
+          ? entryId
+            ? "location"
+            : "page"
+          : undefined
+      }
+      onClick={(e) => follow(e, () => go(id))}
+    >
+      {label}
+      <span>{en}</span>
+    </a>
+  ));
   return (
     <header
+      ref={header}
+      hidden={!visible}
       className={cn(
-        "station-nav fixed inset-x-0 top-0 z-[1000] transition-all duration-300",
-        solid
-          ? "border-b border-tide-200 bg-[#f3f7fc]/95 backdrop-blur-md"
-          : "border-b border-transparent bg-gradient-to-b " +
-              (dark ? "from-white/95 via-white/65" : "from-navy/60"),
+        "station-nav",
+        !scrolled &&
+          overMedia &&
+          !open &&
+          (section === "home" ? "over-dive" : "over-art"),
       )}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <button
-          className="flex items-center gap-2"
-          onClick={() => go("home")}
-          aria-label="返回首页"
+      <div className="nav-inner">
+        <a
+          className="station-wordmark"
+          href="/"
+          onClick={(e) => follow(e, () => go("home"))}
+          aria-label="潘潘的小站，返回首页"
         >
-          <img
-            src="/panpan-avatar.jpg"
-            alt=""
-            width={34}
-            height={34}
-            className={cn(
-              "h-[34px] w-[34px] rounded-full border border-white/40 object-cover",
-              (mobileAssistant || user) && "hidden sm:block",
-            )}
-          />
-          <span
-            className={cn(
-              "text-lg font-bold tracking-tight transition-colors sm:text-xl",
-              dark ? "p3r-brand-solid" : "text-white",
-            )}
-          >
-            潘潘的小站
+          <img src="/panpan-avatar.jpg" width="36" height="36" alt="" />
+          <span>
+            潘潘的小站<b>.</b>
           </span>
-        </button>
-
-        <nav className="hidden items-center gap-1 md:flex" aria-label="主导航">
-          {navItems.map((n) => (
-            <button
-              key={n.id}
-              onClick={() => go(n.id)}
-              aria-current={section === n.id && !entryId ? "page" : undefined}
-              className={cn(
-                "px-3 py-2 text-sm font-semibold tracking-wide transition-colors duration-200",
-                solid ? "rounded-md" : "rounded-none",
-                dark
-                  ? solid
-                    ? "text-ink/80 hover:bg-tide-100 hover:text-[#0089db]"
-                    : "text-ink hover:text-[#0089db]"
-                  : "text-white/90 hover:bg-white/15 hover:text-white",
-                section === n.id &&
-                  !entryId &&
-                  (dark
-                    ? solid
-                      ? "bg-tide-100 text-[#0052d9]"
-                      : "border-b-2 border-[#0089db] text-ink"
-                    : "bg-white/20 text-white"),
-              )}
-            >
-              {n.label}
-            </button>
-          ))}
+        </a>
+        <nav className="nav-links" aria-label="主导航">
+          {links}
         </nav>
-
-        <div className="flex items-center gap-0 sm:gap-1.5">
-          {mobileAssistant && (
+        <div className="nav-actions">
+          {(section !== "home" || entryId || scrolled) && (
             <button
-              className="flex items-center justify-center md:hidden"
+              className="nav-assistant"
               aria-label="打开小潘助手"
               onClick={() => {
                 setOpen(false);
                 onAssistant();
               }}
             >
-              <MiniBot />
+              <AssistantAvatar />
             </button>
           )}
           <button
-            className={cn(
-              "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors",
-              dark
-                ? "text-gray-600 hover:bg-tide-100 hover:text-electric"
-                : "text-white/85 hover:bg-white/15",
-            )}
-            onClick={onSearch}
-            aria-label="搜索小站（⌘K）"
+            className="nav-icon nav-search"
+            aria-label={"搜索小站 " + searchShortcut}
+            aria-keyshortcuts="Control+k Meta+k"
+            onClick={() => {
+              setOpen(false);
+              onSearch();
+            }}
           >
-            <Search className="h-[18px] w-[18px]" />
-            <kbd
-              className={cn(
-                "hidden rounded border px-1.5 py-0.5 font-sans text-[11px] lg:inline",
-                dark ? "border-tide-300 text-gray-500" : "border-white/40",
-              )}
-            >
-              ⌘K
-            </kbd>
+            <Search />
+            <kbd>{searchShortcut}</kbd>
           </button>
+          <ThemeSwitch />
           {user ? (
-            <div className="flex items-center sm:ml-1 sm:gap-1.5">
-              <button
-                type="button"
-                onClick={onProfile}
-                aria-label="打开个人资料与头像设置"
-                className={cn(
-                  "flex items-center gap-2 rounded-full border py-1 pl-1 pr-1 sm:pr-3 text-xs font-medium transition-colors",
-                  dark
-                    ? "border-gray-200 bg-white/95 text-ink hover:border-[#0052d9]"
-                    : "border-white/30 bg-white/15 text-white hover:bg-white/25",
-                )}
-              >
-                <UserAvatar name={user.name} avatar={user.avatar} size="xs" />
-                <span className="hidden max-w-[96px] truncate sm:inline">
-                  {user.name}
-                </span>
-              </button>
-              {user.role === "admin" ? (
+            <>
+              {user.role === "admin" && (
                 <button
-                  type="button"
+                  className="nav-icon nav-admin"
                   onClick={() => go("dashboard")}
-                  title="进入站长工作台"
                   aria-label="进入站长工作台"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-white transition-colors hover:bg-[#0052d9]"
                 >
-                  <Settings2 className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  title="退出登录"
-                  aria-label="退出登录"
-                  className={cn(
-                    "flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
-                    dark
-                      ? "text-gray-600 hover:bg-gray-100 hover:text-ink"
-                      : "text-white/85 hover:bg-white/15 hover:text-white",
-                  )}
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">退出</span>
+                  <Settings2 />
                 </button>
               )}
-            </div>
+              <button
+                className="nav-account"
+                onClick={() => {
+                  setOpen(false);
+                  onProfile();
+                }}
+                aria-label="打开个人资料与头像设置"
+              >
+                <UserAvatar name={user.name} avatar={user.avatar} size="sm" />
+                <span>{user.name}</span>
+              </button>
+            </>
           ) : (
             <button
-              className="flex items-center gap-1.5 rounded-full bg-ink px-2 sm:px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#0052d9]"
-              onClick={onLogin}
+              className="nav-login"
+              onClick={() => {
+                setOpen(false);
+                onLogin();
+              }}
             >
-              <UserRound className="hidden h-4 w-4 sm:block" />
+              <UserRound size={16} />
               登录
             </button>
           )}
           <button
-            className={cn(
-              "rounded-md p-2 transition-colors md:hidden",
-              dark ? "text-gray-700 hover:bg-tide-100" : "text-white",
-            )}
+            className="nav-icon nav-toggle"
+            ref={trigger}
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
+            aria-controls="mobile-nav"
             aria-label={open ? "关闭主菜单" : "打开主菜单"}
           >
-            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            {open ? <X /> : <Menu />}
           </button>
         </div>
       </div>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.3 }}
-            className="overflow-hidden border-t border-tide-200 bg-white/95 backdrop-blur-md md:hidden"
+      {open && (
+        <nav className="nav-mobile" aria-label="移动端导航" id="mobile-nav">
+          {links}
+          {user?.role === "admin" && (
+            <button onClick={() => go("dashboard")}>
+              站长工作台
+              <Settings2 size={16} />
+            </button>
+          )}
+          <a
+            href="https://github.com/ZhenyuePan"
+            target="_blank"
+            rel="noreferrer"
           >
-            <nav className="space-y-1 px-4 py-3" aria-label="移动端导航">
-              {navItems.map((n) => (
-                <button
-                  key={n.id}
-                  onClick={() => go(n.id)}
-                  className="block w-full rounded-md px-3 py-2.5 text-left text-base font-medium text-gray-700 transition-colors hover:bg-tide-100 hover:text-electric"
-                >
-                  {n.label}
-                  <span className="ml-2 text-[10px] uppercase tracking-widest text-gray-400">
-                    {n.en}
-                  </span>
-                </button>
-              ))}
-            </nav>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            GitHub
+            <ArrowUpRight size={17} />
+          </a>
+        </nav>
+      )}
     </header>
   );
 }

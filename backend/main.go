@@ -186,6 +186,7 @@ func ip(r *http.Request) string {
 }
 func (s *server) routes() http.Handler {
 	m := http.NewServeMux()
+	m.HandleFunc("GET /feed.xml", s.feed)
 	m.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, map[string]string{"status": "ok", "version": "0.1.0"})
 	})
@@ -223,25 +224,28 @@ func (s *server) routes() http.Handler {
 			fail(w, 405, "不支持此请求方法")
 			return
 		}
+		isAsset := strings.HasPrefix(r.URL.Path, "/assets/")
+		isMedia := strings.HasPrefix(r.URL.Path, "/media/") || strings.HasPrefix(r.URL.Path, "/waves/") ||
+			strings.HasPrefix(r.URL.Path, "/fonts/") || strings.HasPrefix(r.URL.Path, "/art/") ||
+			strings.HasPrefix(r.URL.Path, "/live2d/") || r.URL.Path == "/panpan-avatar.jpg"
 		p := filepath.Join(s.cfg.Static, filepath.FromSlash(strings.TrimPrefix(r.URL.Path, "/")))
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {
-			if strings.HasPrefix(r.URL.Path, "/assets/") {
+			if isAsset {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else if strings.HasPrefix(r.URL.Path, "/media/") ||
-				strings.HasPrefix(r.URL.Path, "/waves/") ||
-				strings.HasPrefix(r.URL.Path, "/fonts/") ||
-				strings.HasPrefix(r.URL.Path, "/art/") {
+			} else if isMedia {
 				w.Header().Set("Cache-Control", "public, max-age=604800")
+			}
+			if (isAsset || strings.HasPrefix(r.URL.Path, "/live2d/")) && serveEncodedAsset(w, r, p, info.ModTime()) {
+				return
 			}
 			root.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
+		if isAsset || isMedia {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFile(w, r, filepath.Join(s.cfg.Static, "index.html"))
+		s.servePage(w, r)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

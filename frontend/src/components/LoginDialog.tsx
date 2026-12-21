@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, ArrowUpRight, LoaderCircle, Terminal } from "lucide-react";
-import MiniBot from "./MiniBot";
+import AssistantAvatar from "./AssistantAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,8 +78,8 @@ export default function LoginDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
-        <div className="flex justify-center pt-1">
-          <MiniBot large />
+        <div className="dialog-mascot flex justify-center pt-1">
+          <AssistantAvatar />
         </div>
         <DialogHeader className="text-center sm:text-center">
           <DialogTitle className="text-2xl text-ink">

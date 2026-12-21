@@ -1,5 +1,6 @@
 import {
   isValidElement,
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -8,76 +9,74 @@ import {
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import rehypeHighlight from "rehype-highlight";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, WrapText } from "lucide-react";
 import { createMarkdownComponents } from "./Markdown";
-import "highlight.js/styles/github-dark.css";
 
-export type HeadingItem = {
-  id: string;
-  text: string;
-  level: number;
-};
+export type HeadingItem = { id: string; text: string; level: number };
 
 function CodeBlock({ children }: { children?: ReactNode }) {
-  const preRef = useRef<HTMLPreElement>(null);
-  const [copied, setCopied] = useState(false);
-
-  const lang = useMemo(() => {
-    if (!isValidElement<{ className?: string }>(children)) return "";
-    const cls = children.props.className || "";
-    const match = cls.match(/language-([a-zA-Z0-9_+-]+)/);
-    return match ? match[1] : "";
-  }, [children]);
-
-  const copy = async () => {
-    const raw = preRef.current?.innerText ?? "";
-    if (!raw) return;
+  const pre = useRef<HTMLPreElement>(null);
+  const [copied, setCopied] = useState<"idle" | "ok" | "manual">("idle");
+  const [wrap, setWrap] = useState(false);
+  const language = isValidElement<{ className?: string }>(children)
+    ? children.props.className?.match(/language-([a-zA-Z0-9_+-]+)/)?.[1]
+    : "";
+  useEffect(() => {
+    if (copied === "idle") return;
+    const timer = setTimeout(() => setCopied("idle"), 2300);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    const node = pre.current;
+    if (!node) return;
     try {
-      await navigator.clipboard.writeText(raw);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(node.textContent || "");
+      setCopied("ok");
     } catch {
-      /* ignore clipboard denial */
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      setCopied("manual");
     }
-  };
-
+  }
   return (
-    <div className="article-code-block my-6 max-w-full overflow-hidden rounded-md bg-navy text-white">
-      <div className="flex items-center justify-between border-b border-white/15 bg-white/5 px-3.5 py-1.5 text-[11px] font-medium text-white/85">
-        <span className="font-mono uppercase tracking-wider">
-          {lang || "code"}
-        </span>
+    <div className="article-code-block">
+      <div className="code-toolbar">
+        <span>{language || "code"}</span>
         <button
           type="button"
-          onClick={() => void copy()}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-white/85 transition-colors hover:bg-white hover:text-[#0052d9]"
-          aria-label="复制代码"
+          aria-pressed={wrap}
+          onClick={() => setWrap(!wrap)}
+          aria-label="自动换行"
+          title="自动换行"
         >
-          {copied ? (
-            <>
-              <Check className="h-3 w-3 text-emerald-300" />
-              <span className="text-emerald-300">已复制</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3 w-3" />
-              <span>复制</span>
-            </>
-          )}
+          <WrapText size={15} />
+        </button>
+        <button type="button" onClick={copy} aria-label="复制代码">
+          {copied === "ok" ? <Check size={15} /> : <Copy size={15} />}
+          <span role="status">
+            {copied === "ok"
+              ? "已复制"
+              : copied === "manual"
+                ? "请手动复制"
+                : "复制"}
+          </span>
         </button>
       </div>
-      <pre
-        ref={preRef}
-        className="!m-0 !rounded-none !border-0 !bg-transparent"
-      >
+      <pre ref={pre} data-wrap={wrap} tabIndex={0}>
         {children}
       </pre>
     </div>
   );
 }
 
-export default function ArticleMarkdown({
+// Plain text is immediately readable. Only documents with fenced code need
+// the syntax grammars.
+type Highlighter = (typeof import("rehype-highlight"))["default"];
+let highlighter: Highlighter | undefined;
+function ArticleMarkdown({
   text,
   onEntry,
   onHeadings,
@@ -87,18 +86,34 @@ export default function ArticleMarkdown({
   onHeadings?: (items: HeadingItem[]) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [highlight, setHighlight] = useState(() => highlighter);
+  const hasCode = /(?:```|~~~)\s*[\w+-]+/.test(text);
+  useEffect(() => {
+    if (!hasCode || highlight) return;
+    let current = true;
+    void import("rehype-highlight")
+      .then((plugin) => {
+        highlighter = plugin.default;
+        if (current) setHighlight(() => plugin.default);
+      })
+      .catch(() => {
+        /* Keep plain code available when offline. */
+      });
+    return () => {
+      current = false;
+    };
+  }, [hasCode, highlight]);
 
   useEffect(() => {
     const node = wrapRef.current;
     if (!node || !onHeadings) return;
-    const els = Array.from(node.querySelectorAll<HTMLElement>("h1, h2, h3"));
     const items: HeadingItem[] = [];
-    els.forEach((el, i) => {
-      const label = (el.textContent || "").trim();
+    node.querySelectorAll<HTMLElement>("h1,h2,h3").forEach((heading, i) => {
+      const label = heading.textContent?.trim();
       if (!label) return;
-      const id = `article-h-${i}`;
-      el.id = id;
-      items.push({ id, text: label, level: Number(el.tagName[1]) });
+      const id = "article-h-" + i;
+      heading.id = id;
+      items.push({ id, text: label, level: Number(heading.tagName[1]) });
     });
     onHeadings(items);
   }, [text, onHeadings]);
@@ -107,22 +122,18 @@ export default function ArticleMarkdown({
     () => ({
       ...createMarkdownComponents(onEntry),
       pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-      table: ({ children }) => (
-        <div className="my-6 max-w-full overflow-x-auto">
-          <table>{children}</table>
-        </div>
-      ),
     }),
     [onEntry],
   );
-
   return (
-    <div ref={wrapRef} className="blog-content blog-article min-w-0">
+    <div ref={wrapRef} className="blog-content blog-article">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[
-          [rehypeHighlight, { detect: false, ignoreMissing: true }],
-        ]}
+        rehypePlugins={
+          highlight && hasCode
+            ? [[highlight, { detect: false, ignoreMissing: true }]]
+            : []
+        }
         components={components}
       >
         {text}
@@ -130,3 +141,4 @@ export default function ArticleMarkdown({
     </div>
   );
 }
+export default memo(ArticleMarkdown);

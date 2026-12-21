@@ -1,4 +1,4 @@
-import { Check, LoaderCircle, Sparkles } from "lucide-react";
+import { Check, LoaderCircle, Sparkles, X } from "lucide-react";
 import Markdown from "./Markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,8 @@ export default function EditorDialog({
   preview,
   onPreview,
   savedLocal,
+  dirty,
+  canAssist,
 }: {
   draft: Draft | null;
   onChange: (d: Draft) => void;
@@ -36,6 +38,8 @@ export default function EditorDialog({
   preview: boolean;
   onPreview: () => void;
   savedLocal: boolean;
+  dirty: boolean;
+  canAssist: boolean;
 }) {
   return (
     <Dialog open={!!draft} onOpenChange={(v) => !v && onClose()}>
@@ -62,7 +66,9 @@ export default function EditorDialog({
               </div>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  {savedLocal ? (
+                  {!dirty ? (
+                    ""
+                  ) : savedLocal ? (
                     <>
                       <Check className="h-3 w-3 text-success" />
                       已暂存本机
@@ -93,6 +99,15 @@ export default function EditorDialog({
                   {working && <LoaderCircle className="h-4 w-4 animate-spin" />}
                   发布
                 </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="关闭编辑器"
+                  onClick={onClose}
+                  disabled={working}
+                >
+                  <X size={18} />
+                </Button>
               </div>
             </header>
 
@@ -100,6 +115,7 @@ export default function EditorDialog({
               <Input
                 aria-label="内容标题"
                 placeholder="给这个想法起个名字…"
+                disabled={working}
                 value={draft.title}
                 maxLength={120}
                 onChange={(e) => onChange({ ...draft, title: e.target.value })}
@@ -112,6 +128,7 @@ export default function EditorDialog({
                 <Input
                   id="entry-tags"
                   placeholder="用逗号分隔，例如 AI Infra,学习笔记"
+                  disabled={working}
                   value={draft.tags}
                   maxLength={180}
                   onChange={(e) => onChange({ ...draft, tags: e.target.value })}
@@ -134,6 +151,7 @@ export default function EditorDialog({
                   placeholder={
                     "从这里开始…\n\n支持 Markdown、代码块、列表和图片链接。"
                   }
+                  disabled={working}
                   value={draft.body}
                   onChange={(e) => onChange({ ...draft, body: e.target.value })}
                   className="min-h-[46svh] w-full resize-y rounded-md border border-tide-200 bg-paper-cool/50 p-4 font-mono text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-gray-400 focus:border-water"
@@ -144,15 +162,18 @@ export default function EditorDialog({
             <footer className="flex flex-wrap items-center gap-3 border-t border-tide-200 px-5 py-3 text-xs text-muted-foreground">
               <span className="p3r-display text-[9px]">Markdown enabled</span>
               <span>{draft.body.length} 字符</span>
-              <button
-                className={cn(
-                  "ml-auto flex items-center gap-1.5 text-electric transition-colors hover:text-navy-hover",
-                )}
-                onClick={onAgent}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                找小潘一起写
-              </button>
+              {canAssist && (
+                <button
+                  disabled={working}
+                  className={cn(
+                    "ml-auto flex items-center gap-1.5 text-electric transition-colors hover:text-navy-hover",
+                  )}
+                  onClick={onAgent}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  找小潘一起写
+                </button>
+              )}
             </footer>
           </>
         )}

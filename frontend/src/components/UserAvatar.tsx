@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 const SIZES = {
@@ -18,13 +19,17 @@ export default function UserAvatar({
   size?: keyof typeof SIZES;
   className?: string;
 }) {
-  const display = (name || "友").trim();
+  const [failed, setFailed] = useState("");
+  const display = name?.trim() || "友";
   const src = avatar || (display === "潘潘" ? "/panpan-avatar.jpg" : "");
 
-  if (src) {
+  if (src && src !== failed) {
     return (
       <img
         src={src}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(src)}
         alt=""
         className={cn(
           "shrink-0 rounded-full border border-gray-200 object-cover",
@@ -44,7 +49,7 @@ export default function UserAvatar({
       )}
       aria-hidden="true"
     >
-      {display.slice(0, 1)}
+      {Array.from(display)[0]}
     </span>
   );
 }

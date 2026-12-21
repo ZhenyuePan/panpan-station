@@ -1,0 +1,298 @@
+.guide-panel {
+  position: fixed;
+  z-index: 1100;
+  right: 20px;
+  bottom: 20px;
+  width: min(386px, 100% - 24px);
+  height: min(636px, 100dvh - var(--bar) - 32px);
+  background: var(--surface);
+  color: var(--copy);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow:
+    0 18px 70px -22px #071b465e,
+    0 2px 10px #071b4612;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  font-size: 14px;
+  line-height: 1.7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide-panel {
+    animation: guide-in 0.2s ease-out;
+  }
+  @keyframes guide-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
+@media (min-width: 640px) {
+  .guide-panel.is-docked {
+    top: var(--bar);
+    bottom: 0;
+    right: 0;
+    height: auto;
+    width: 432px;
+    border-radius: 0;
+  }
+}
+.guide-panel > header,
+.guide-panel form > div,
+.guide-reading,
+.guide-tools,
+.guide-tools span,
+.guide-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.guide-panel > header {
+  padding: 14px 15px;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+.guide-panel > header img {
+  width: 42px;
+  height: 42px;
+  background: var(--tint);
+}
+.guide-brand {
+  margin-right: auto;
+  padding: 0 8px;
+  min-width: 0;
+  line-height: 1.4;
+}
+.guide-brand h2 {
+  font-weight: 750;
+  font-size: 16px;
+  color: var(--heading);
+}
+.guide-brand small {
+  color: var(--dim);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guide-panel > header button,
+.guide-panel form button {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--dim);
+  flex-shrink: 0;
+}
+.guide-panel > header button:hover {
+  background: var(--tint);
+  color: var(--station-accent);
+}
+.guide-panel > header button span {
+  color: var(--station-accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+.guide-scroll {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+  background: var(--soft);
+  padding: 18px;
+  scrollbar-width: thin;
+}
+.guide-welcome h3 {
+  font-weight: 750;
+  font-size: 19px;
+  color: var(--heading);
+  margin: 12px 0 6px;
+}
+.guide-welcome p {
+  color: var(--dim);
+  margin-bottom: 20px;
+}
+.guide-welcome button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  padding: 11px 14px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.guide-welcome button svg {
+  color: var(--station-accent);
+}
+.guide-welcome button:hover {
+  background: var(--tint);
+  color: var(--station-accent);
+}
+.guide-question,
+.guide-answer {
+  padding: 10px 14px;
+  width: fit-content;
+  overflow-wrap: anywhere;
+}
+.guide-question {
+  white-space: pre-wrap;
+  background: #1759d9;
+  color: white;
+  max-width: 90%;
+  border-radius: 16px 16px 4px 16px;
+  margin-left: auto;
+}
+.guide-answer {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  max-width: 100%;
+  border-radius: 16px 16px 16px 4px;
+}
+.guide-scroll [role="log"] > div + div {
+  margin-top: 14px;
+}
+.guide-answer .blog-content {
+  font-size: 14px;
+  line-height: 1.75;
+}
+.guide-answer .blog-content > *:first-child {
+  margin-top: 0;
+}
+.guide-answer .blog-content > *:last-child {
+  margin-bottom: 0;
+}
+.guide-status,
+.guide-tools,
+.guide-error {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.guide-error {
+  color: var(--danger, #cb3f58);
+}
+.guide-error button {
+  margin-left: 8px;
+  color: var(--station-accent);
+  text-decoration: underline;
+}
+.guide-tools {
+  flex-wrap: wrap;
+}
+.guide-reading {
+  font-size: 12px;
+  color: var(--station-accent);
+  padding: 10px 18px 0;
+}
+.guide-reading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guide-panel form {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 12px;
+  padding: 10px 10px 8px 14px;
+  color: var(--dim);
+}
+.guide-panel form:focus-within {
+  border-color: var(--station-accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.guide-panel form textarea {
+  background: transparent;
+  display: block;
+  resize: none;
+  width: 100%;
+  border: 0;
+  outline: none;
+  color: var(--heading);
+  line-height: 1.6;
+}
+.guide-panel form > div {
+  justify-content: space-between;
+}
+.guide-panel form button {
+  color: white;
+  background: #1759d9;
+}
+.guide-panel form button:disabled {
+  background: var(--soft);
+  color: var(--dim);
+}
+@media (max-width: 639px), (max-height: 480px) {
+  .guide-panel,
+  .guide-panel.is-docked {
+    inset: auto 0 0 auto;
+    width: min(100%, 440px);
+    height: min(720px, 100dvh);
+    border-radius: 22px 22px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .guide-panel > header .guide-expand {
+    display: none;
+  }
+  .guide-panel > header {
+    padding: 10px 14px;
+  }
+  .guide-panel form textarea {
+    font-size: 16px;
+  }
+}
+@media (max-height: 480px) {
+  .guide-panel form {
+    display: flex;
+    gap: 8px;
+    margin: 6px;
+    padding: 4px 6px;
+    align-items: center;
+  }
+  .guide-panel form small,
+  .guide-reading {
+    display: none;
+  }
+  .guide-panel textarea {
+    height: 28px;
+  }
+}
+
+.guide-shell {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  background: transparent;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+.guide-shell::backdrop {
+  background: rgb(4 17 44 / 50%);
+  backdrop-filter: blur(4px);
+}
+html:has(.guide-shell[open]) {
+  overflow: hidden;
+}
+.guide-shell .guide-panel {
+  left: 50%;
+  translate: -50% 0;
+  width: min(100%, 500px);
+  height: min(750px, 100dvh - max(14px, env(safe-area-inset-top)));
+}
+.guide-shell .guide-panel > header button,
+.guide-shell .guide-panel form button {
+  min-width: 42px;
+  height: 42px;
+}

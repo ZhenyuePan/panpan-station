@@ -13,9 +13,12 @@ export function excerpt(body: string, length = 110) {
     .replace(/^#{1,6}\s+(.+)$/gm, (_, h: string) =>
       /[。！？.!?]$/.test(h.trim()) ? h.trim() : `${h.trim()}。`,
     )
-    .replace(/[#*>`_|~-]/g, " ")
+    .replace(/^\s*(?:[-*+>] |#{1,6} )/gm, "")
+    .replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
+    .replace(/[`|]/g, " ")
     .replace(/\s+/g, " ")
     .replace(/。+/g, "。")
     .trim();
-  return text.length > length ? text.slice(0, length) + "…" : text;
+  const chars = Array.from(text);
+  return chars.length > length ? chars.slice(0, length).join("") + "…" : text;
 }

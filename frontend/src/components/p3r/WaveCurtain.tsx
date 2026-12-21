@@ -29,6 +29,9 @@ export default function WaveCurtain({ onDone }: { onDone: () => void }) {
   return (
     <div ref={ref} className="p3r-curtain" role="presentation">
       <WaveStack />
+      <span className="wave-wordmark" aria-hidden>
+        PANPAN STATION
+      </span>
     </div>
   );
 }

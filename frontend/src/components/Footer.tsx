@@ -1,9 +1,8 @@
-import { Eye, Github, Users } from "lucide-react";
+import { ArrowUp, Eye, Github, Rss, Users } from "lucide-react";
 import { navItems } from "./Navbar";
+import { follow, sectionUrl } from "@/lib/routes";
 import type { Section, SiteStats } from "@/types";
 
-// One footer for every view (home included): same width, same centred
-// alignment, no wave edge.
 export default function Footer({
   onNavigate,
   stats,
@@ -12,72 +11,80 @@ export default function Footer({
   stats?: SiteStats | null;
 }) {
   return (
-    <footer className="relative z-10 w-full border-t border-navy bg-navy text-center text-white/90">
-      <div className="mx-auto max-w-5xl px-6 pb-24 pt-12 sm:py-12">
-        <nav
-          className="mb-4 flex flex-wrap justify-center gap-x-6 gap-y-2"
-          aria-label="页脚导航"
-        >
-          {navItems.map((n) => (
-            <button
-              key={n.id}
-              onClick={() => onNavigate(n.id)}
-              className="text-sm text-white/90 transition-colors hover:text-aqua"
-            >
-              {n.label}
-            </button>
-          ))}
+    <footer className="station-footer">
+      <div className="station-wrap">
+        <div className="footer-head">
           <a
-            href="https://github.com/ZhenyuePan"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1.5 text-sm text-white/90 transition-colors hover:text-aqua"
+            className="footer-mark"
+            href="/"
+            onClick={(e) => follow(e, () => onNavigate("home"))}
           >
-            <Github className="h-4 w-4" />
-            GitHub
+            PANPAN STATION<b>.</b>
           </a>
-        </nav>
-
-        {stats && (
-          <div className="mb-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-white/75">
-            <span className="inline-flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 text-aqua" />
-              已有{" "}
-              <strong className="font-semibold text-white">
-                {stats.members.toLocaleString("zh-CN")}
-              </strong>{" "}
-              位注册朋友
-            </span>
-            <span className="text-gray-300" aria-hidden="true">
-              ·
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Eye className="h-3.5 w-3.5 text-aqua" />
-              累计访问{" "}
-              <strong className="font-semibold text-white">
-                {stats.visits.toLocaleString("zh-CN")}
-              </strong>{" "}
-              次
-            </span>
-          </div>
-        )}
-
-        <div className="space-y-1.5 text-xs text-white/75">
+          <nav aria-label="页脚导航">
+            {navItems.map((n) => (
+              <a
+                key={n.id}
+                href={sectionUrl(n.id)}
+                onClick={(e) => follow(e, () => onNavigate(n.id))}
+              >
+                {n.label}
+              </a>
+            ))}
+            <a
+              href="/feed.xml"
+              target="_blank"
+              rel="noreferrer"
+              title="订阅博客"
+            >
+              <Rss size={15} /> RSS
+            </a>
+            <a
+              href="https://github.com/ZhenyuePan"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Github size={16} /> GitHub
+            </a>
+          </nav>
+          <button
+            type="button"
+            aria-label="返回顶部"
+            title="返回顶部"
+            onClick={() => window.scrollTo({ top: 0 })}
+          >
+            <ArrowUp size={18} />
+          </button>
+        </div>
+        <div className="footer-info">
           <p>
+            © {new Date().getFullYear()} 潘潘的小站　
             <a
               href="https://beian.miit.gov.cn/"
               target="_blank"
               rel="noreferrer"
-              className="transition-colors hover:text-aqua"
             >
               苏ICP备2026071666号
             </a>
           </p>
-          <p>© {new Date().getFullYear()} 潘潘的小站 · 保持好奇，持续折腾。</p>
-          <p className="text-white/65">
-            首屏影像与主视觉源自 SEGA《女神异闻录3 Reload》及站点既有素材。
-          </p>
+          {stats && (
+            <p className="footer-count">
+              <Users size={14} /> {stats.members.toLocaleString("zh-CN")} 位成员{" "}
+              <Eye size={15} /> {stats.visits.toLocaleString("zh-CN")} 次访问
+            </p>
+          )}
         </div>
+        <p className="footer-credit">
+          首屏影像与主视觉源自 SEGA《女神异闻录3 Reload》及站点既有素材。看板娘{" "}
+          <a
+            href="https://github.com/Speykious/arch-chan"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Arch-chan
+          </a>{" "}
+          by RavioliMavioli · CC0
+        </p>
       </div>
     </footer>
   );

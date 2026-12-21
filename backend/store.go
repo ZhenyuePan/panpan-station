@@ -137,9 +137,14 @@ func (st *store) get(id string) (entry, error) {
 }
 func (s *server) list(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query().Get("q")
+		params := r.URL.Query()
+		q := params.Get("q")
 		if len(q) > 200 {
 			fail(w, 400, "搜索词过长")
+			return
+		}
+		if params.Get("view") == "summary" {
+			s.listSummaries(w, r, kind, strings.TrimSpace(q))
 			return
 		}
 		es, err := s.store.entries(kind, q, false)
@@ -543,11 +548,11 @@ func (s *server) adminData(w http.ResponseWriter, r *http.Request) {
 func (st *store) seed() error {
 	now := time.Now().UTC()
 	es := []entry{
-		{ID: "hello-world", Kind: "article", Title: "Hello, world. 欢迎来到我的小宇宙", Tags: "小站日志,随笔", Body: "这里是潘潘的小站，一间漂浮在互联网里的工作室。\n\n## 留一块地方，给好奇心\n\n搭这个小站，是想把平时读源码、做实验、踩坑和偶尔冒出来的想法，放在一个能慢慢生长的地方。\n\n你可以在书架里读文章，在工作台看看项目，也可以去公告板留下一条自己的想法。\n\n## 和小潘打个招呼\n\n右下角的小机器人是这里的向导。试着问它「带我看看项目」或者「找找缓存相关的文章」。配置 DeepSeek 后，它还能结合站内文章和你深入讨论。\n\n> 这是一篇用来介绍小站的初始文章。站长可以在工作台编辑它。\n\n愿这里永远保留一点折腾的劲头。"},
-		{ID: "kv-cache-notes", Kind: "article", Title: "从 KV Cache 开始，理解一次推理", Tags: "AI Infra,学习笔记", Body: "这是一份用于展示阅读体验的入门笔记。\n\n## 为什么需要 KV Cache？\n\n自回归模型逐个生成 token。在常见的因果自注意力实现中，已经处理过的 token 的 Key 和 Value 可以保留下来，后续生成时复用，避免重复计算。\n\n## Prefill 与 Decode\n\n- **Prefill**：处理输入序列，建立已有上下文的缓存。\n- **Decode**：逐个生成新 token，读取历史缓存并追加新内容。\n\n缓存节省计算，但也占用显存。请求变多、上下文变长时，缓存管理就会成为重要问题。\n\n## 接下来读什么\n\n可以从 vLLM 的缓存管理代码入手，再看看 SGLang 的前缀复用，以及 Mooncake 的缓存传输与存储。具体实现会随版本变化，阅读时记得记录 commit。\n\n```python\n# 简化的概念示意，不是实际模型接口\nfor token in output_tokens:\n    key, value = project(token)\n    kv_cache.append(key, value)\n```"},
-		{ID: "station-design", Kind: "article", Title: "把个人主页，做成一间会回应的房间", Tags: "Build in public,Web", Body: "## 一个空间，几种入口\n\n博客是一面书架，项目是一张工作台，社区是一块公告板。把内容放回空间里，浏览就多了一点探索的感觉。\n\n## 让空间回应\n\n当访客问「有什么新文章」，助手搜索真实内容，再让书架亮起来。语言、内容与场景因此产生联系。\n\n## 保留直接的路径\n\n导航栏和快捷键始终可用。读文章时，内容面板展开；关闭它，又回到熟悉的房间。手机和不支持 WebGL 的设备也能通过普通界面访问所有内容。"},
-		{ID: "welcome-lounge", Kind: "thread", Title: "新来的朋友，在这里打个招呼吧 👋", Tags: "闲聊", Body: "欢迎来到潘潘的小站！\n\n最近在折腾什么？看了什么有意思的项目？留下你的第一条回复吧。\n\n这是小站的初始欢迎帖。"},
-		{ID: "source-reading", Kind: "thread", Title: "一起读源码：你想从哪个项目开始？", Tags: "技术交流", Body: "工作台上准备了 vLLM、SGLang、Mooncake、CacheLib、Folly 和 3FS 的入口。\n\n你更想研究推理调度、缓存管理、C++ 基础设施，还是分布式存储？欢迎分享阅读路线和问题。"},
+		{ID: "hello-world", Kind: "article", Title: "Hello, world. 欢迎来到我的小宇宙", Tags: "小站日志,随笔", Body: "读源码时的疑问、做实验踩过的坑，还有没想通的事，都写在这里。\n\n## 留一块地方，给好奇心\n\n有时候，一行看似多余的代码会让我好奇半天。为什么在这里做缓存？如果去掉这把锁会怎样？我想把从问题到答案的过程留下来。\n\n这里有[技术手记](/blog)，也有可以一起聊聊的[社区](/forum)。如果你在读同一段源码，欢迎带着不同的理解来讨论。\n\n## 和小潘打个招呼\n\n小潘是这里的看板娘。试试问她「找找缓存相关的文章」，或者在阅读时让她帮你列出章节目录。\n\n愿这里永远保留一点折腾的劲头。"},
+		{ID: "kv-cache-notes", Kind: "article", Title: "从 KV Cache 开始，理解一次推理", Tags: "AI Infra,学习笔记", Body: "生成下一个 token 时，KV Cache 帮模型省掉了哪些计算？\n\n## 为什么需要 KV Cache？\n\n自回归模型逐个生成 token。在常见的因果自注意力实现中，已经处理过的 token 的 Key 和 Value 可以保留下来，后续生成时复用，避免重复计算。\n\n## Prefill 与 Decode\n\n- **Prefill**：处理输入序列，建立已有上下文的缓存。\n- **Decode**：逐个生成新 token，读取历史缓存并追加新内容。\n\n缓存节省计算，但也占用显存。请求变多、上下文变长时，缓存管理就会成为重要问题。\n\n## 接下来读什么\n\n可以从 vLLM 的缓存管理代码入手，再看看 SGLang 的前缀复用，以及 Mooncake 的缓存传输与存储。具体实现会随版本变化，阅读时记得记录 commit。\n\n```python\n# 简化的概念示意，不是实际模型接口\nfor token in output_tokens:\n    key, value = project(token)\n    kv_cache.append(key, value)\n```"},
+		{ID: "station-design", Kind: "article", Title: "把个人主页，做成一间会回应的房间", Tags: "Build in public,Web", Body: "有人问起最新的文章，书架上对应的那本书能不能自己亮起来？\n\n## 第一次进门，和再走回来\n\n第一次打开首页，先是问候和海浪，然后才是下水的镜头。从博客回来时，我想直接看到下水的那一刻。既然已经见过面，就跳过开场白吧。\n\n## 找到想读的那一篇\n\n把博客想成书架，标签就是书脊上的小字。在桌面按下 ⌘ K 或 Ctrl K，可以直接搜正文。进入文章再返回时，之前选的标签和读到的位置也会保留。\n\n## 留一盏灯\n\n想不起关键词时，可以问问小潘。她能指路，也能安静待在角落。专心读文章的时候，把她收起来就好。"},
+		{ID: "welcome-lounge", Kind: "thread", Title: "新来的朋友，在这里打个招呼吧 👋", Tags: "闲聊", Body: "欢迎来到潘潘的小站！最近在折腾什么？读到哪段有意思的代码，或者刚好想来聊两句？"},
+		{ID: "source-reading", Kind: "thread", Title: "一起读源码：你想从哪个项目开始？", Tags: "技术交流", Body: "从 vLLM、SGLang 的推理调度，到 Mooncake、CacheLib 和 3FS 的存储路径，或者从 Folly 读起，你最想弄清哪个问题？"},
 	}
 	tx, err := st.db.Begin()
 	if err != nil {

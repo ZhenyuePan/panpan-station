@@ -1,468 +1,230 @@
-import { useMemo, useState } from "react";
 import {
-  ArrowRight,
-  Flame,
   Hash,
   Heart,
   MessageCircle,
   MessageSquarePlus,
-  Search,
-  SearchX,
-  Sparkles,
-  X,
+  MessagesSquare,
+  NotebookPen,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import Masthead from "@/components/Masthead";
 import UserAvatar from "@/components/UserAvatar";
-import { cn, excerpt } from "@/lib/utils";
-import type { Entry } from "@/types";
+import {
+  ListingState,
+  ListingTools,
+  Pagination,
+  FilterSummary,
+  useListing,
+  type ListingProps,
+} from "@/components/Listing";
+import {
+  entryUrl,
+  formatDate,
+  replyDate,
+  summaryText,
+  tagsOf,
+} from "@/lib/entries";
+import { follow } from "@/lib/routes";
+import type { Summary } from "@/types";
 
-const formatDate = (value: string) =>
-  new Date(value).toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-
-export default function Forum({
-  threads,
-  loading,
-  loadError,
-  query,
-  onQuery,
-  tag,
-  onTag,
+function DiscussionLink({
+  thread,
   onOpen,
-  onRetry,
-  onCompose,
 }: {
-  threads: Entry[];
-  loading: boolean;
-  loadError: string;
-  query: string;
-  onQuery: (v: string) => void;
-  tag: string;
-  onTag: (v: string) => void;
-  onOpen: (id: string) => void;
-  onRetry: () => void;
-  onCompose: () => void;
+  thread: Summary;
+  onOpen: ListingProps["onOpen"];
 }) {
-  const [sort, setSort] = useState<"latest" | "hot">("latest");
-
-  const { nodes, totalReplies } = useMemo(() => {
-    const counts = new Map<string, number>();
-    let replies = 0;
-    for (const e of threads) {
-      replies += e.replyCount;
-      for (const t of e.tags.split(",").filter(Boolean)) {
-        counts.set(t, (counts.get(t) || 0) + 1);
-      }
-    }
-    return {
-      nodes: [...counts.entries()].sort((a, b) => b[1] - a[1]),
-      totalReplies: replies,
-    };
-  }, [threads]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = threads.filter(
-      (e) =>
-        (!tag || e.tags.split(",").includes(tag)) &&
-        (!q ||
-          (e.title + " " + e.tags + " " + e.body).toLowerCase().includes(q)),
-    );
-    if (sort === "hot") {
-      return [...list].sort(
-        (a, b) => b.replyCount + b.likes - (a.replyCount + a.likes),
-      );
-    }
-    return list;
-  }, [threads, query, tag, sort]);
-
+  const recent = thread.recentReplies ?? [];
+  const latest = recent[0];
+  const label =
+    thread.replyCount > 0 ? thread.replyCount + " 条回复" : "写下第一条回复";
   return (
-    <div className="publication forum min-h-screen pb-20 pt-16 text-ink">
-      {/* Clean GitHub Discussions / V2EX style header strip */}
-      <header className="publication-header">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-8 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-10">
-          <div>
-            <p className="p3r-display text-[10px] text-electric">
-              02 / Community
-            </p>
-            <div className="mt-2 flex items-center gap-3">
-              <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-                社区
-              </h1>
-              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-electric">
-                {threads.length} 个话题
-              </span>
-            </div>
-            <p className="mt-1.5 text-sm text-gray-500">
-              聊技术、分享发现，或者只是来打个招呼。
-            </p>
-          </div>
-
-          <Button
-            onClick={onCompose}
-            className="w-fit rounded-lg bg-electric px-5 text-white shadow-sm hover:bg-[#003cab]"
-          >
-            <MessageSquarePlus className="h-4 w-4" />
-            发起讨论
-          </Button>
-        </div>
-      </header>
-
-      {/* Main 2-column discussion board */}
-      <div className="mx-auto grid max-w-[1200px] gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <main aria-live="polite">
-          <div className="publication-list">
-            {/* Board toolbar: node tabs + search + sort */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/70 px-4 py-3">
-              <div
-                className="flex flex-wrap items-center gap-1.5"
-                role="group"
-                aria-label="按板块筛选"
-              >
-                <button
-                  type="button"
-                  onClick={() => onTag("")}
-                  aria-pressed={!tag}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    !tag
-                      ? "bg-electric text-white shadow-sm"
-                      : "text-gray-600 hover:bg-white hover:text-gray-900",
-                  )}
-                >
-                  全部
-                  <span className="ml-1 opacity-70">{threads.length}</span>
-                </button>
-                {nodes.map(([node, count]) => (
-                  <button
-                    key={node}
-                    type="button"
-                    onClick={() => onTag(tag === node ? "" : node)}
-                    aria-pressed={tag === node}
-                    className={cn(
-                      "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                      tag === node
-                        ? "bg-electric text-white shadow-sm"
-                        : "text-gray-600 hover:bg-white hover:text-gray-900",
-                    )}
-                  >
-                    {node}
-                    <span className="ml-1 opacity-70">{count}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex w-full items-center gap-2 sm:w-auto">
-                <label className="flex flex-1 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 focus-within:border-[#0052d9] sm:w-48">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-                  <input
-                    value={query}
-                    onChange={(e) => onQuery(e.target.value)}
-                    placeholder="搜索帖子…"
-                    aria-label="搜索帖子"
-                    className="w-full bg-transparent text-xs text-gray-800 outline-none placeholder:text-gray-400"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      onClick={() => onQuery("")}
-                      aria-label="清空搜索"
-                      className="text-gray-400 hover:text-gray-600"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </label>
-                <div className="inline-flex shrink-0 rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setSort("latest")}
-                    className={cn(
-                      "rounded-md px-2.5 py-1 font-medium transition-colors",
-                      sort === "latest"
-                        ? "bg-blue-50 text-electric"
-                        : "text-gray-500 hover:text-gray-800",
-                    )}
-                  >
-                    最新
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSort("hot")}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
-                      sort === "hot"
-                        ? "bg-blue-50 text-electric"
-                        : "text-gray-500 hover:text-gray-800",
-                    )}
-                  >
-                    <Flame className="h-3 w-3" />
-                    热门
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Thread list */}
-            {loadError ? (
-              <div className="p-10 text-center">
-                <p className="mb-4 text-sm text-crimson">
-                  暂时无法加载内容，请稍后重试。
-                </p>
-                <Button variant="outline" onClick={onRetry}>
-                  重新连接
-                </Button>
-              </div>
-            ) : loading ? (
-              <div
-                className="divide-y divide-gray-100"
-                aria-label="正在打开社区…"
-              >
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="flex items-center gap-4 px-5 py-4">
-                    <Skeleton className="h-10 w-10 rounded-full" />
-                    <div className="flex-1 space-y-2">
-                      <Skeleton className="h-4 w-1/2" />
-                      <Skeleton className="h-3 w-3/4" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : filtered.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-                <SearchX className="h-9 w-9 text-gray-300" />
-                <p className="text-sm text-gray-500">
-                  {query || tag
-                    ? "没有找到匹配的讨论，试试换个关键词。"
-                    : "这里还很安静，来发起第一个讨论吧！"}
-                </p>
-                {query || tag ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      onQuery("");
-                      onTag("");
-                    }}
-                  >
-                    清空筛选
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    onClick={onCompose}
-                    className="bg-electric text-white hover:bg-[#003cab]"
-                  >
-                    发起讨论
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="divide-y divide-gray-100">
-                {filtered.map((thread) => {
-                  const author = thread.author || "潘潘";
-                  const tags = thread.tags
-                    .split(",")
-                    .filter(Boolean)
-                    .slice(0, 2);
-                  return (
-                    <article
-                      key={thread.id}
-                      className="group transition-colors hover:bg-blue-50/35"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpen(thread.id)}
-                        className="flex w-full items-start gap-3.5 px-5 py-4 text-left sm:gap-4"
-                      >
-                        <UserAvatar
-                          name={author}
-                          avatar={thread.authorAvatar}
-                          size="md"
-                          className="mt-0.5"
-                        />
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-[15px] font-semibold leading-snug text-gray-900 transition-colors group-hover:text-electric sm:text-base">
-                              {thread.title}
-                            </h2>
-                            {tags.map((t) => (
-                              <span
-                                key={t}
-                                className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-electric"
-                              >
-                                {t}
-                              </span>
-                            ))}
-                          </div>
-                          <p className="mt-1 line-clamp-1 text-sm text-gray-500">
-                            {excerpt(thread.body, 110)}
-                          </p>
-                          <div className="mt-2 flex items-center gap-2 text-xs text-gray-400">
-                            <span className="font-medium text-gray-600">
-                              {author}
-                            </span>
-                            <span>·</span>
-                            <span>发布于 {formatDate(thread.created)}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2.5 self-center">
-                          <span
-                            className="hidden items-center gap-1 text-xs text-gray-400 sm:inline-flex"
-                            aria-label={`${thread.likes} 次点赞`}
-                          >
-                            <Heart className="h-3.5 w-3.5" />
-                            {thread.likes}
-                          </span>
-                          <span
-                            className={cn(
-                              "inline-flex min-w-[44px] items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
-                              thread.replyCount > 0
-                                ? "bg-blue-50 text-electric"
-                                : "bg-gray-100 text-gray-500",
-                            )}
-                            aria-label={`${thread.replyCount} 条回复`}
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                            {thread.replyCount}
-                          </span>
-                        </div>
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Welcoming prompt bar at bottom of board */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-gray-50/50 px-5 py-3.5 text-xs text-gray-500">
-              <span>有想聊的技术问题、源码心得，或者只是来打个招呼？</span>
-              <button
-                type="button"
-                onClick={onCompose}
-                className="inline-flex items-center gap-1 font-medium text-electric hover:underline"
-              >
-                发起新讨论
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        </main>
-
-        {/* Right sticky sidebar */}
-        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-          {/* Welcome + stats + CTA */}
-          <section className="side-section">
-            <h2 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
-              <Sparkles className="h-4 w-4 text-electric" />
-              欢迎来到小站社区
-            </h2>
-            <p className="mt-2 text-xs leading-5 text-gray-600">
-              这里是交流技术笔记、分享开源发现和日常闲聊的地方。
-            </p>
-            <dl className="mt-4 grid grid-cols-2 divide-x divide-gray-100 rounded-lg bg-gray-50 py-2.5 text-center">
-              <div>
-                <dd className="text-sm font-bold text-gray-900">
-                  {threads.length}
-                </dd>
-                <dt className="text-[11px] text-gray-400">全部话题</dt>
-              </div>
-              <div>
-                <dd className="text-sm font-bold text-gray-900">
-                  {totalReplies}
-                </dd>
-                <dt className="text-[11px] text-gray-400">累计回复</dt>
-              </div>
-            </dl>
-            <Button
-              onClick={onCompose}
-              className="mt-4 w-full rounded-lg bg-electric text-white hover:bg-[#003cab]"
+    <a
+      className="discussion-link"
+      href={entryUrl(thread.id, "replies")}
+      onClick={(e) => follow(e, () => onOpen(thread.id, "replies"))}
+    >
+      <span className="sr-only">{thread.title}，</span>
+      {latest && (
+        <>
+          <span className="participants" aria-hidden="true">
+            {recent.map((reply, index) => (
+              <UserAvatar
+                key={index}
+                avatar={reply.authorAvatar}
+                name={reply.author}
+                size="xs"
+              />
+            ))}
+          </span>
+          <span className="last-reply">
+            <strong>{latest.author}</strong>
+            <span>回复于</span>
+            <time
+              dateTime={latest.created}
+              title={new Date(latest.created).toLocaleString("zh-CN")}
             >
-              <MessageSquarePlus className="h-4 w-4" />
-              发起新讨论
-            </Button>
-          </section>
+              {replyDate(latest.created)}
+            </time>
+          </span>
+        </>
+      )}
+      <span className="reply-total">
+        <MessageCircle size={15} />
+        {label}
+      </span>
+      {recent.length > 1 && (
+        <span className="sr-only">
+          ，还有
+          {recent
+            .slice(1)
+            .map((r) => r.author)
+            .join("、")}
+          参与了讨论
+        </span>
+      )}
+    </a>
+  );
+}
 
-          {/* Nodes / Categories */}
-          <section className="side-section">
-            <h2 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              <Hash className="h-3.5 w-3.5 text-electric" />
+export default function Forum(props: ListingProps) {
+  const { catalog, filters, onFilter, onOpen, onCompose } = props;
+  const list = useListing(props, "threads");
+  const choose = (tag: string) =>
+    onFilter({ tag: tag === filters.tag ? "" : tag });
+  const categories = (
+    <div className="rail-options" role="group" aria-label="按话题板块筛选">
+      <button aria-pressed={!filters.tag} onClick={() => choose("")}>
+        全部话题<span>{catalog.items.length}</span>
+      </button>
+      {list.tags.map(([tag, count]) => (
+        <button
+          key={tag}
+          aria-pressed={tag === filters.tag}
+          onClick={() => choose(tag)}
+        >
+          {tag}
+          <span>{count}</span>
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <main className="publication discussion-board">
+      <Masthead page="forum">
+        <button type="button" className="mast-action" onClick={onCompose}>
+          <MessageSquarePlus size={18} />
+          发起讨论
+        </button>
+      </Masthead>
+      <div className="station-wrap listing-grid">
+        <aside className="listing-rail">
+          <section className="surface side-panel">
+            <h2>
+              <Hash />
               话题板块
             </h2>
-            <ul className="space-y-1">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onTag("")}
-                  className={cn(
-                    "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
-                    !tag
-                      ? "bg-blue-50 text-electric"
-                      : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
-                  )}
-                >
-                  <span>全部话题</span>
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">
-                    {threads.length}
-                  </span>
-                </button>
-              </li>
-              {nodes.map(([node, count]) => (
-                <li key={node}>
-                  <button
-                    type="button"
-                    onClick={() => onTag(tag === node ? "" : node)}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
-                      tag === node
-                        ? "bg-blue-50 text-electric"
-                        : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
-                    )}
-                  >
-                    <span># {node}</span>
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">
-                      {count}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {categories}
+            {list.replies > 0 && (
+              <p className="board-stats">
+                <MessagesSquare size={16} />
+                累计收到 {list.replies} 条回复
+              </p>
+            )}
           </section>
-
-          {/* Guidelines */}
-          <section className="side-section">
-            <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              发帖小贴士
+          <section className="surface side-panel board-tips">
+            <h2>
+              <NotebookPen />
+              发帖提示
             </h2>
-            <ul className="space-y-2 text-xs leading-5 text-gray-600">
-              <li className="flex gap-2">
-                <span className="text-electric">•</span>
-                <span>友善理性交流，欢迎新人来打招呼。</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="text-electric">•</span>
-                <span>帖子和回复均支持 Markdown 与代码高亮。</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="text-electric">•</span>
-                <span>
-                  为维护交流环境，帖子与回复发布前会经过 AI 安全审核。
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <span className="text-electric">•</span>
-                <span>右上角注册/登录后即可发帖、回复和点赞。</span>
-              </li>
-            </ul>
+            <p>
+              贴上代码和预期结果，更容易找到答案。正文支持 Markdown 和代码块。
+            </p>
+            <p>请友善交流。普通成员的帖子和回复会在发布前经过 AI 审核。</p>
           </section>
         </aside>
+        <section className="listing-feed" aria-label="讨论列表">
+          <div className="surface thread-list">
+            <div className="list-toolbar">
+              <ListingTools
+                kind="threads"
+                filters={filters}
+                onFilter={onFilter}
+              />
+              <button
+                className="mobile-compose"
+                type="button"
+                onClick={onCompose}
+              >
+                <MessageSquarePlus size={16} />
+                发起讨论
+              </button>
+              <div className="mobile-topics">{categories}</div>
+              <FilterSummary
+                list={list}
+                filters={filters}
+                onFilter={onFilter}
+              />
+            </div>
+            <ListingState {...list} empty={!list.total} forum>
+              <button className="station-button" onClick={onCompose}>
+                发起讨论
+              </button>
+            </ListingState>
+            {!list.loading &&
+              list.items.map((thread) => (
+                <article key={thread.id} className="thread">
+                  <UserAvatar
+                    name={thread.author}
+                    avatar={thread.authorAvatar}
+                    size="md"
+                  />
+                  <div className="thread-copy">
+                    <h2>
+                      <a
+                        href={entryUrl(thread.id)}
+                        className="cover-link"
+                        onClick={(e) => follow(e, () => onOpen(thread.id))}
+                      >
+                        {thread.title}
+                      </a>
+                    </h2>
+                    <p>{summaryText(thread)}</p>
+                    <div className="entry-meta">
+                      <strong>{thread.author}</strong>
+                      <time dateTime={thread.created}>
+                        {formatDate(thread.created)}
+                      </time>
+                      {thread.likes > 0 && (
+                        <span aria-label={thread.likes + " 次喜欢"}>
+                          <Heart />
+                          {thread.likes}
+                        </span>
+                      )}
+                      {thread.tags && (
+                        <div className="entry-tags">
+                          {tagsOf(thread.tags)
+                            .slice(0, 2)
+                            .map((tag) => (
+                              <button
+                                key={tag}
+                                aria-pressed={filters.tag === tag}
+                                onClick={() => choose(tag)}
+                              >
+                                <span>#</span>
+                                {tag}
+                              </button>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                    <DiscussionLink thread={thread} onOpen={onOpen} />
+                  </div>
+                </article>
+              ))}
+          </div>
+          <Pagination page={list.page} pages={list.pages} onFilter={onFilter} />
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

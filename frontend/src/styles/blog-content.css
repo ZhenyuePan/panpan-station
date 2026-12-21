@@ -1,5 +1,5 @@
 .blog-content {
-  color: #1f2933;
+  color: var(--copy);
   font-size: 0.95rem;
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -16,10 +16,10 @@
 .blog-content h2,
 .blog-content h3,
 .blog-content h4 {
-  color: var(--p3r-ink);
+  color: var(--heading);
   font-weight: 700;
   line-height: 1.3;
-  scroll-margin-top: 96px;
+  scroll-margin-top: 8px;
 }
 .blog-content h1 {
   font-size: 1.75rem;
@@ -38,18 +38,25 @@
   margin: 1.25rem 0 0.5rem;
 }
 
+.blog-content strong {
+  color: var(--heading);
+}
+.blog-content :is(ul, ol) :is(ul, ol) {
+  margin-block: 6px;
+}
 .blog-content p {
   margin-bottom: 1.1rem;
 }
 
 .blog-content a {
-  color: #0066cc;
+  color: var(--station-accent);
   text-decoration: none;
-  border-bottom: 1px solid transparent;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--station-accent) 40%, transparent);
   transition: border-color 0.2s ease-out;
 }
 .blog-content a:hover {
-  border-bottom-color: #0066cc;
+  border-bottom-color: var(--station-accent);
 }
 
 .blog-content ul,
@@ -66,15 +73,15 @@
   margin-bottom: 0.45rem;
 }
 .blog-content li::marker {
-  color: var(--p3r-water);
+  color: var(--station-accent);
 }
 
 .blog-content blockquote {
   margin: 1.25rem 0;
   padding: 0.35rem 1rem;
-  border-left: 3px solid var(--p3r-water);
-  background: var(--p3r-tide-100);
-  color: #47536b;
+  border-left: 3px solid var(--station-accent);
+  background: var(--tint);
+  color: var(--copy);
   border-radius: 0 6px 6px 0;
 }
 .blog-content blockquote p:last-child {
@@ -82,8 +89,8 @@
 }
 
 .blog-content pre {
-  background-color: #f8fafc;
-  border: 1px solid #e5e7eb;
+  background-color: var(--soft);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.95rem 1.1rem;
   overflow-x: auto;
@@ -102,9 +109,9 @@
   line-height: 1.65;
 }
 .blog-content :not(pre) > code {
-  background-color: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  color: #0f3b7a;
+  background-color: var(--soft);
+  border: 1px solid var(--line);
+  color: var(--station-accent);
   padding: 0.12em 0.38em;
   border-radius: 4px;
   font-size: 0.86em;
@@ -121,7 +128,7 @@
 .blog-content hr {
   border: 0;
   height: 1px;
-  background: var(--p3r-tide-200);
+  background: var(--line);
   margin: 2rem 0;
 }
 
@@ -133,49 +140,22 @@
 }
 .blog-content th,
 .blog-content td {
-  border: 1px solid var(--p3r-tide-200);
+  border: 1px solid var(--line);
   padding: 0.5rem 0.8rem;
   text-align: left;
 }
 .blog-content th {
-  background: var(--p3r-tide-100);
-  color: var(--p3r-ink);
+  background: var(--tint);
+  color: var(--heading);
   font-weight: 600;
 }
 .blog-content tr:nth-child(2n) td {
-  background: #fafcfd;
-}
-
-.chat-inverted,
-.chat-inverted h1,
-.chat-inverted h2,
-.chat-inverted h3,
-.chat-inverted h4 {
-  color: #fff;
-}
-.chat-inverted {
-  font-size: 0.875rem;
-  line-height: 1.7;
-}
-.chat-inverted p {
-  margin-bottom: 0.5rem;
-}
-.chat-inverted a {
-  color: #fff;
-  border-bottom-color: rgb(255 255 255 / 0.6);
-}
-.chat-inverted :not(pre) > code {
-  background: rgb(255 255 255 / 0.2);
-  border-color: transparent;
-  color: #fff;
-}
-.chat-inverted li::marker {
-  color: #fff;
+  background: var(--soft);
 }
 
 /* Long-form engineering blog reading rhythm */
 .blog-article {
-  color: #24303c;
+  color: var(--copy);
   font-size: 1rem;
   line-height: 1.85;
 }
@@ -190,13 +170,13 @@
   font-size: 1.65rem;
   margin: 2.25rem 0 1rem;
   padding-bottom: 0.4rem;
-  border-bottom: 1px solid #e5eef6;
+  border-bottom: 1px solid var(--line);
 }
 .blog-article h2 {
   font-size: 1.375rem;
   margin: 2.25rem 0 0.9rem;
   padding-bottom: 0.35rem;
-  border-bottom: 1px solid #e5eef6;
+  border-bottom: 1px solid var(--line);
 }
 .blog-article h3 {
   font-size: 1.125rem;
@@ -205,26 +185,101 @@
 .blog-article blockquote {
   margin: 1.5rem 0;
   padding: 0.75rem 1.15rem;
-  border-left: 3px solid var(--p3r-electric);
-  background: #f4f8fc;
-  color: #3b4b5c;
+  border-left: 3px solid var(--station-accent);
+  background: var(--tint);
+  color: var(--copy);
   border-radius: 0 8px 8px 0;
 }
 .blog-article pre code {
   font-size: 0.84rem;
 }
 
-@media (min-width: 768px) {
-  .blog-article {
-    font-size: 1.0625rem;
+.blog-content .article-code-block {
+  background: #0e192a;
+  color: #e6f0ff;
+  border-radius: 13px;
+  overflow: hidden;
+  margin: 1.55em 0;
+  font-size: 14px;
+}
+.blog-content .code-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 6px 14px;
+  background: #19273b;
+  color: #c9dcf5;
+  font:
+    600 12px/1.4 Urbanist,
+    sans-serif;
+}
+.code-toolbar > span {
+  margin-right: auto;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.code-toolbar button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px;
+  border-radius: 7px;
+  min-height: 32px;
+}
+.code-toolbar button:hover,
+.code-toolbar button[aria-pressed="true"] {
+  background: #33476a;
+  color: #fff;
+}
+.blog-content .article-code-block pre {
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 18px;
+}
+.blog-content .article-code-block pre code {
+  font-size: 14px;
+  color: #e6f0ff;
+  line-height: 1.8;
+  overflow: visible;
+  padding: 0;
+  background: none;
+}
+.blog-content .article-code-block pre[data-wrap="true"] code {
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.markdown-table {
+  overflow: auto;
+  max-width: 100%;
+  margin: 1.4em 0;
+}
+.markdown-table table {
+  margin: 0;
+  width: max-content;
+  min-width: 100%;
+}
+.markdown-table td,
+.markdown-table th {
+  border-color: var(--line);
+  max-width: 40em;
+}
+.markdown-table th,
+.markdown-table tr:nth-child(2n) td {
+  background: var(--soft);
+}
+@media (max-width: 640px) {
+  .code-toolbar button {
+    min-height: 40px;
+    min-width: 40px;
+    justify-content: center;
   }
-  .blog-article h1 {
-    font-size: 1.85rem;
+  .blog-content .article-code-block pre {
+    padding: 14px;
   }
-  .blog-article h2 {
-    font-size: 1.5rem;
-  }
-  .blog-article h3 {
-    font-size: 1.2rem;
+  .blog-content .article-code-block pre code {
+    font-size: 13px;
   }
 }

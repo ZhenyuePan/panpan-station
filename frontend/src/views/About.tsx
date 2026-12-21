@@ -1,89 +1,167 @@
-import { ArrowUpRight } from "lucide-react";
-import PageBackdrop from "@/components/PageBackdrop";
-import SectionHeading from "@/components/SectionHeading";
-import type { Section } from "@/types";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Code2,
+  Github,
+  Layers3,
+  MessageCircle,
+  NotebookText,
+  Server,
+} from "lucide-react";
+import Masthead from "@/components/Masthead";
+import { entryUrl, formatDate } from "@/lib/entries";
+import { follow, type Navigate } from "@/lib/routes";
+import type { Summary } from "@/types";
 
-const SKILLS = [
-  "AI Infrastructure",
-  "C++ / Go",
-  "开源与源码",
-  "Build in public",
+const interests = [
+  {
+    icon: Layers3,
+    title: "vLLM · SGLang",
+    text: "一个请求要等多久，才能拿到第一个 token？",
+  },
+  {
+    icon: Server,
+    title: "Mooncake · CacheLib · 3FS",
+    text: "一块缓存跨机器传输时，数据到底走了哪条路？",
+  },
+  {
+    icon: Code2,
+    title: "C++ · Folly",
+    text: "一条任务从入队到被线程取走，中间发生了什么？",
+  },
 ];
 
 export default function About({
   onNavigate,
+  entries,
+  onOpen,
 }: {
-  onNavigate: (s: Section) => void;
+  onNavigate: Navigate;
+  entries: Summary[];
+  onOpen: (id: string) => void;
 }) {
+  const journal = entries.find((entry) => entry.id === "station-design");
   return (
-    <>
-      <PageBackdrop image="/art/community.webp" />
-      <div className="relative z-10 min-h-screen pb-24">
-        <SectionHeading
-          eyebrow="03 / Character File"
-          title="PANPAN"
-          subtitle="一个人，一间工作室，一些正在生长的想法。"
-        />
-        <main className="mx-auto max-w-5xl px-4">
-          <div className="profile-page p3r-fade-in bg-white/95 p-6 sm:p-12">
-            <div className="profile-photo mb-8 flex flex-col items-center gap-4 text-center">
-              <img
-                src="/panpan-avatar.jpg"
-                alt="潘潘的头像"
-                width={125}
-                height={125}
-                className="portrait aspect-square w-48 border-8 border-white object-cover shadow-lg sm:w-64"
-              />
+    <main className="publication">
+      <Masthead page="about" />
+      <div className="station-wrap about-layout">
+        <article className="surface about-bio">
+          <img
+            className="bio-avatar"
+            src="/panpan-avatar.jpg"
+            alt="潘潘"
+            width="136"
+            height="136"
+          />
+          <div>
+            <h2>你好，我是潘潘。</h2>
+            <p>
+              我喜欢沿着一次请求读源码，看看它在哪儿排队，什么时候拿到内存，又在哪一步慢了下来。遇到解释不通的地方，就写个小实验。
+            </p>
+            <p>
+              最近在看 AI
+              推理引擎、缓存和分布式存储。这里收着我的阅读笔记、实验记录，也留着一些还没想明白的问题。
+            </p>
+            <div className="bio-actions">
+              <a
+                className="station-button"
+                href="/forum"
+                onClick={(e) => follow(e, () => onNavigate("forum"))}
+              >
+                <MessageCircle size={17} />
+                来打个招呼
+              </a>
+              <a
+                className="station-link"
+                href="https://github.com/ZhenyuePan"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Github size={17} />
+                GitHub
+                <ArrowUpRight size={16} />
+              </a>
+            </div>
+          </div>
+        </article>
+        <section className="side-panel surface interests">
+          <h2>最近在读</h2>
+          {interests.map(({ icon: Icon, title, text }) => (
+            <div key={title}>
+              <Icon />
               <div>
-                <h2 className="text-2xl font-bold text-ink">潘潘</h2>
-                <p className="p3r-display mt-2 text-[9px] text-ink/50">
-                  Human behind the code
-                </p>
+                <h3>{title}</h3>
+                <p>{text}</p>
               </div>
             </div>
-            <div className="space-y-4 text-ink/80">
-              <p>
-                喜欢研究技术，也喜欢把想法变成能摸得到、用得上的东西。这个小站用来存放学习笔记、源码阅读记录和各种小实验。
-              </p>
-              <p>
-                最近的探索围绕 AI
-                推理、缓存和存储展开：vLLM、SGLang、Mooncake、CacheLib、Folly 和
-                3FS。读源码的时候，我会把理解写下来，放在书架里。
-              </p>
-              <blockquote className="rounded-r-md border-l-[3px] border-water bg-tide-100 px-4 py-3 text-ink/70">
-                保持好奇，把有意思的事一点点做出来。
-              </blockquote>
+          ))}
+        </section>
+        <article className="surface about-project">
+          <div className="station-cover" aria-hidden="true">
+            <div>
+              PANPAN
+              <span>
+                STATION<b>.</b>
+              </span>
             </div>
-            <div className="mt-8">
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-ink/60">
-                正在折腾
-              </h3>
-              <ul className="grid gap-1 sm:grid-cols-2">
-                {SKILLS.map((s) => (
-                  <li
-                    key={s}
-                    className="border-b border-tide-200 py-2 font-mono text-sm text-navy"
-                  >
-                    {s}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <button
-              className="station-link mr-8 mt-8"
-              onClick={() => onNavigate("forum")}
-            >
-              来打个招呼 <ArrowUpRight className="h-4 w-4" />
-            </button>
-            <button
-              className="station-link mt-8"
-              onClick={() => onNavigate("life")}
-            >
-              人生档案 <ArrowUpRight size={16} />
-            </button>
           </div>
-        </main>
+          <div>
+            <h2>我在做的项目 · 潘潘的小站</h2>
+            <p>
+              写这个站时，我反复琢磨过一个很小的细节。从博客回来，还要再说一遍「你好」吗？最后我把问候留给第一次见面。再回来，直接一起跳进海里。
+            </p>
+            {journal && (
+              <a
+                className="station-link"
+                href={entryUrl(journal.id)}
+                onClick={(e) => follow(e, () => onOpen(journal.id))}
+              >
+                读建站手记 <ArrowUpRight size={16} />
+              </a>
+            )}
+          </div>
+        </article>
+        <section className="surface about-notes">
+          <h2 className="rail-title">
+            <NotebookText />
+            最近的笔记
+          </h2>
+          {entries
+            .filter((entry) => entry !== journal)
+            .slice(0, 3)
+            .map((entry) => (
+              <a
+                key={entry.id}
+                href={entryUrl(entry.id)}
+                onClick={(e) => follow(e, () => onOpen(entry.id))}
+              >
+                <time dateTime={entry.created}>
+                  {formatDate(entry.created)}
+                </time>
+                <strong>{entry.title}</strong>
+                <ArrowUpRight size={17} />
+              </a>
+            ))}
+          <a
+            className="station-link"
+            href="/blog"
+            onClick={(e) => follow(e, () => onNavigate("blog"))}
+          >
+            浏览全部文章 <ArrowRight size={15} />
+          </a>
+        </section>
+        <a
+          href="/life"
+          className="life-invite"
+          onClick={(e) => follow(e, () => onNavigate("life"))}
+        >
+          <span className="station-eyebrow">Life archive</span>
+          <strong>
+            人生档案 <ArrowUpRight size={18} />
+          </strong>
+          <span>整理中</span>
+        </a>
       </div>
-    </>
+    </main>
   );
 }

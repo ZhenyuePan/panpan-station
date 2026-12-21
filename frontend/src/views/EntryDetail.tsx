@@ -1,72 +1,39 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type FormEvent,
-} from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Calendar,
+  CalendarDays,
   Check,
+  ChevronDown,
   ChevronLeft,
-  Clock,
-  FileText,
+  Clock3,
   Heart,
   Link2,
   List,
   LoaderCircle,
   MessageCircle,
-  Pencil,
+  Minus,
+  PencilLine,
+  Plus,
   Send,
   Sparkles,
 } from "lucide-react";
-import Markdown from "@/components/Markdown";
+import ArticleMarkdown, {
+  type HeadingItem,
+} from "@/components/ArticleMarkdown";
 import UserAvatar from "@/components/UserAvatar";
-import type { HeadingItem } from "@/components/ArticleMarkdown";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import type { Entry, Reply, User } from "@/types";
+import { entryUrl, formatDate, readingMinutes, tagsOf } from "@/lib/entries";
+import { follow } from "@/lib/routes";
+import { useReading } from "@/hooks/useReading";
+import { useRestoreScroll } from "@/hooks/useNavigation";
+import type { Entry, Reply, Summary, User } from "@/types";
+import "@/styles/reader.css";
 
-const ArticleMarkdown = lazy(() => import("@/components/ArticleMarkdown"));
-
-const formatFullDate = (value: string) =>
-  new Date(value).toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-
-const formatShortDate = (value: string) =>
-  new Date(value).toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-
-export default function EntryDetail({
-  detail,
-  detailError,
-  siblings = [],
-  user,
-  working,
-  reply,
-  replyError,
-  onReply,
-  onSubmitReply,
-  onLike,
-  onChat,
-  onEdit,
-  onBack,
-  onOpen,
-}: {
+type Props = {
   detail: { entry: Entry; replies: Reply[] } | null;
   detailError: string;
-  siblings?: Entry[];
+  siblings: Summary[];
   user: User | null;
   working: boolean;
   reply: string;
@@ -78,585 +45,453 @@ export default function EntryDetail({
   onEdit: () => void;
   onBack: () => void;
   onOpen: (id: string) => void;
-}) {
-  const [progress, setProgress] = useState(0);
+  onTag: (tag: string) => void;
+  onRetry: () => void;
+};
+
+export default function EntryDetail(props: Props) {
+  if (!props.detail)
+    return (
+      <main className="reader-pending">
+        <section className="surface">
+          {props.detailError ? (
+            <>
+              <h1>{props.detailError}</h1>
+              <button className="station-button" onClick={props.onRetry}>
+                重新加载
+              </button>
+              <button className="station-link" onClick={props.onBack}>
+                返回列表
+              </button>
+            </>
+          ) : (
+            <p role="status">
+              <LoaderCircle className="animate-spin" size={20} />
+              正在打开内容…
+            </p>
+          )}
+        </section>
+      </main>
+    );
+  return <Reader {...props} detail={props.detail} />;
+}
+
+function Reader({
+  detail,
+  user,
+  siblings,
+  working,
+  onBack,
+  onTag,
+  onOpen,
+  onEdit,
+  onLike,
+  onChat,
+  ...replyProps
+}: Props & { detail: NonNullable<Props["detail"]> }) {
+  const { entry, replies } = detail;
+  const thread = entry.kind === "thread";
+  const draft = entry.status === "draft";
   const [headings, setHeadings] = useState<HeadingItem[]>([]);
-  const [activeId, setActiveId] = useState("");
-  const [copiedLink, setCopiedLink] = useState(false);
-
-  useEffect(() => {
-    if (!detail) {
-      setHeadings([]);
-      setActiveId("");
+  const [fontSize, setFontSize] = useState(() => {
+    try {
+      const stored = Number(localStorage.getItem("panpan:font"));
+      if (stored >= 15 && stored <= 22) return stored;
+    } catch {
+      /* Use the default reading size. */
     }
-  }, [detail]);
-
-  const handleHeadings = useCallback((items: HeadingItem[]) => {
-    setHeadings(items);
-    setActiveId(items[0]?.id ?? "");
-  }, []);
+    return 17;
+  });
+  const [copied, setCopied] = useState<"idle" | "ok" | "manual">("idle");
+  const body = useRef<HTMLDivElement>(null);
+  const mobileToc = useRef<HTMLDetailsElement>(null);
+  const { progress, activeId, toc } = useReading(body, headings);
+  const showToc = !thread && headings.length > 0;
+  const characters = Array.from(entry.body.replace(/\s/g, "")).length;
+  const canEdit =
+    !!user && (user.role === "admin" || entry.authorId === user.id);
+  const index = siblings.findIndex((item) => item.id === entry.id);
+  const previous = index > 0 ? siblings[index - 1] : undefined;
+  const next = index >= 0 ? siblings[index + 1] : undefined;
+  useRestoreScroll(true);
 
   useEffect(() => {
-    const onScroll = () => {
-      const total = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(
-        total > 0 ? Math.min(1, Math.max(0, window.scrollY / total)) : 0,
-      );
+    if (copied === "idle") return;
+    const timeout = setTimeout(() => setCopied("idle"), 2300);
+    return () => clearTimeout(timeout);
+  }, [copied]);
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    if (id === "replies" || headings.some((h) => h.id === id)) {
+      document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
+    }
+  }, [headings]);
 
-      if (headings.length > 0) {
-        let current = headings[0].id;
-        for (const h of headings) {
-          const el = document.getElementById(h.id);
-          if (el && el.getBoundingClientRect().top <= 130) {
-            current = h.id;
-          }
-        }
-        setActiveId(current);
-      }
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [detail, headings]);
-
-  const { prevEntry, nextEntry } = useMemo(() => {
-    if (!detail || siblings.length < 2)
-      return { prevEntry: null, nextEntry: null };
-    const idx = siblings.findIndex((e) => e.id === detail.entry.id);
-    if (idx < 0) return { prevEntry: null, nextEntry: null };
-    return {
-      prevEntry: idx > 0 ? siblings[idx - 1] : null,
-      nextEntry: idx < siblings.length - 1 ? siblings[idx + 1] : null,
-    };
-  }, [detail, siblings]);
-
-  const copyLink = async () => {
+  function changeFont(size: number) {
+    setFontSize(size);
+    try {
+      localStorage.setItem("panpan:font", String(size));
+    } catch {
+      /* The current page still updates. */
+    }
+  }
+  function jump(id: string) {
+    if (mobileToc.current) mobileToc.current.open = false;
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search + (id ? "#" + id : ""),
+    );
+    if (id) document.getElementById(id)?.scrollIntoView();
+    else window.scrollTo({ top: 0 });
+  }
+  async function copyLink() {
     try {
       await navigator.clipboard.writeText(location.href);
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 1800);
+      setCopied("ok");
     } catch {
-      /* ignore */
+      setCopied("manual");
     }
-  };
-
-  const scrollToHeading = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
-  const isThread = detail?.entry.kind === "thread";
-  const backLabel = isThread ? "返回社区" : "返回博客";
-  const charCount = detail ? detail.entry.body.replace(/\s+/g, "").length : 0;
-  const readMins = Math.max(1, Math.round(charCount / 400));
-  const tags = detail ? detail.entry.tags.split(",").filter(Boolean) : [];
-  const canEdit =
-    !!user &&
-    !!detail &&
-    (user.role === "admin" || user.id === detail.entry.authorId);
-
-  return (
-    <div
-      className={cn(
-        "publication entrydetail min-h-screen pb-24 pt-16 text-ink",
-        isThread && "discussion",
-      )}
+  }
+  const contents = headings.map((h) => (
+    <a
+      key={h.id}
+      href={"#" + h.id}
+      data-level={h.level}
+      aria-current={activeId === h.id ? "location" : undefined}
+      onClick={(e) => follow(e, () => jump(h.id))}
     >
-      {/* Crisp top reading progress bar directly beneath the solid navbar */}
+      {h.text}
+    </a>
+  ));
+  const actions = (
+    <>
+      {!draft && (
+        <button
+          type="button"
+          onClick={onLike}
+          aria-pressed={!!entry.liked}
+          disabled={working}
+        >
+          <Heart fill={entry.liked ? "currentColor" : "none"} />
+          {entry.liked ? "已喜欢" : "喜欢"}
+          {entry.likes > 0 && " " + entry.likes}
+        </button>
+      )}
+      {!draft && (
+        <button type="button" onClick={() => jump("replies")}>
+          <MessageCircle />
+          回复{entry.replyCount > 0 && " " + entry.replyCount}
+        </button>
+      )}
+      <button type="button" onClick={() => void copyLink()}>
+        {copied === "ok" ? <Check /> : <Link2 />}
+        {copied === "ok"
+          ? "已复制"
+          : copied === "manual"
+            ? "请复制地址栏"
+            : "复制链接"}
+      </button>
+    </>
+  );
+  const ask = () => onChat("帮我总结一下当前内容的核心观点和关键细节");
+  return (
+    <main className={"reader" + (thread ? " reader-thread" : "")}>
       <div
-        className="fixed inset-x-0 top-16 z-40 h-[2.5px] bg-gray-200/70"
+        className="reader-progress"
         role="progressbar"
         aria-label="阅读进度"
-        aria-valuenow={Math.round(progress * 100)}
+        aria-valuenow={progress}
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <div
-          className="h-full bg-gradient-to-r from-[#0089db] via-[#0047cc] to-[#22d3ee] transition-[width] duration-150"
-          style={{ width: `${progress * 100}%` }}
-        />
+        <div style={{ transform: "scaleX(" + progress / 100 + ")" }} />
       </div>
-
-      {!detail ? (
-        <div className="mx-auto max-w-4xl px-4 pt-12 sm:px-6">
-          <button
-            type="button"
-            onClick={onBack}
-            className="mb-6 inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition-colors hover:text-electric"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            返回列表
-          </button>
-          <div className="flex min-h-[42vh] items-center justify-center rounded-xl border border-gray-200 bg-white p-10 text-center shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-            {detailError ? (
-              <div>
-                <p className="mb-4 text-sm text-crimson">{detailError}</p>
-                <Button variant="outline" onClick={onBack}>
-                  返回列表
-                </Button>
-              </div>
-            ) : (
-              <p className="flex items-center gap-2 text-sm text-gray-500">
-                <LoaderCircle className="h-4 w-4 animate-spin text-electric" />
-                正在打开内容…
-              </p>
-            )}
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* Clean Editorial Header Band */}
-          <header className="border-b border-gray-200/80 bg-white">
-            <div className="mx-auto max-w-[1112px] px-4 py-8 sm:px-6 sm:py-10">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition-colors hover:text-electric"
+      <div className="station-wrap reader-layout">
+        <div className="reader-column">
+          <article className="surface reader-paper">
+            <header className="reader-head">
+              <div className="reader-tools">
+                <a
+                  href={thread ? "/forum" : "/blog"}
+                  onClick={(e) => follow(e, onBack)}
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                  {backLabel}
-                </button>
-
-                <div className="flex items-center gap-2">
-                  {detail.entry.status === "draft" && (
-                    <span className="rounded bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                      草稿
-                    </span>
-                  )}
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={onEdit}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:border-[#0052d9] hover:text-electric"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      编辑
-                    </button>
-                  )}
+                  <ChevronLeft />
+                  {thread ? "返回社区" : "返回博客"}
+                </a>
+                {draft && <strong>草稿</strong>}
+                {canEdit && (
+                  <button
+                    className="reader-edit"
+                    type="button"
+                    onClick={onEdit}
+                  >
+                    <PencilLine />
+                    编辑
+                  </button>
+                )}
+                <div className="font-size" role="group" aria-label="正文字号">
+                  <button
+                    onClick={() => changeFont(fontSize - 1)}
+                    aria-label="缩小字号"
+                    disabled={fontSize <= 15}
+                  >
+                    <Minus />
+                  </button>
+                  <button
+                    onClick={() => changeFont(17)}
+                    title="恢复默认字号"
+                    aria-label={"恢复默认字号，当前 " + fontSize + "px"}
+                  >
+                    {fontSize}px
+                  </button>
+                  <button
+                    onClick={() => changeFont(fontSize + 1)}
+                    aria-label="放大字号"
+                    disabled={fontSize >= 22}
+                  >
+                    <Plus />
+                  </button>
                 </div>
               </div>
-
-              {tags.length > 0 && (
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {tags.map((t) => (
-                    <span
-                      key={t}
-                      className="rounded-md bg-[#e5eef6] px-2.5 py-0.5 text-xs font-medium text-ink"
-                    >
-                      {t}
-                    </span>
+              <h1>
+                {entry.title.split(/(?<=[，。！？：])/u).map((part, index) => (
+                  <span key={index}>{part}</span>
+                ))}
+              </h1>
+              <div className="entry-meta">
+                <strong>
+                  <UserAvatar
+                    name={entry.author}
+                    avatar={entry.authorAvatar}
+                    size="xs"
+                  />
+                  {entry.author}
+                </strong>
+                <time dateTime={entry.created}>
+                  <CalendarDays />
+                  {formatDate(entry.created)}
+                </time>
+                <span>
+                  <Clock3 />
+                  {readingMinutes(characters)} 分钟阅读
+                </span>
+                <span>{characters.toLocaleString("zh-CN")} 字</span>
+              </div>
+              {entry.tags && (
+                <div className="entry-tags">
+                  {tagsOf(entry.tags).map((tag) => (
+                    <button key={tag} onClick={() => onTag(tag)}>
+                      <span>#</span>
+                      {tag}
+                    </button>
                   ))}
                 </div>
               )}
-
-              <p className="p3r-display mt-8 text-[10px] text-electric">
-                {isThread ? "02 / Discussion" : "01 / Field Notes"}
-              </p>
-              <h1 className="mt-4 max-w-4xl text-2xl font-bold leading-snug tracking-tight text-ink sm:text-4xl sm:leading-[1.25]">
-                {detail.entry.title}
-              </h1>
-
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-500 sm:text-sm">
-                <span className="inline-flex items-center gap-2 font-medium text-gray-800">
-                  <UserAvatar
-                    name={detail.entry.author}
-                    avatar={detail.entry.authorAvatar}
-                    size="xs"
-                  />
-                  {detail.entry.author}
-                </span>
-
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-gray-400" />
-                  <time dateTime={detail.entry.created}>
-                    {formatFullDate(detail.entry.created)}
-                  </time>
-                </span>
-
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-gray-400" />
-                  {readMins} 分钟阅读
-                </span>
-
-                <span className="inline-flex items-center gap-1.5">
-                  <FileText className="h-3.5 w-3.5 text-gray-400" />约{" "}
-                  {charCount.toLocaleString("zh-CN")} 字
-                </span>
-              </div>
-            </div>
-          </header>
-
-          {/* 2-Column Main Reading Grid */}
-          <div className="mx-auto grid max-w-[1112px] gap-8 px-4 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-16">
-            <main className="min-w-0 space-y-6">
-              {/* Collapsible mobile TOC when headings exist */}
-              {!isThread && headings.length >= 2 && (
-                <details className="rounded-xl border border-gray-200/90 bg-white px-5 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] lg:hidden">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-ink">
-                    <span className="inline-flex items-center gap-1.5">
-                      <List className="h-4 w-4 text-electric" />
-                      文章目录（{headings.length} 节）
-                    </span>
-                    <span className="text-[11px] font-normal text-gray-400">
-                      展开 / 收起
-                    </span>
-                  </summary>
-                  <nav className="mt-3 space-y-1 border-t border-gray-100 pt-3">
-                    {headings.map((h) => (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onClick={() => scrollToHeading(h.id)}
-                        className={cn(
-                          "block w-full truncate rounded py-1 text-left text-xs transition-colors hover:text-electric",
-                          h.level === 3
-                            ? "pl-5 text-gray-500"
-                            : "pl-2 text-gray-700",
-                        )}
-                      >
-                        {h.text}
-                      </button>
-                    ))}
-                  </nav>
-                </details>
-              )}
-
-              {/* Article Paper */}
-              <article className="min-w-0 overflow-hidden bg-white">
-                <div className="min-w-0 max-w-[760px] py-4">
-                  <Suspense
-                    fallback={
-                      <p className="whitespace-pre-wrap text-sm leading-7 text-gray-600">
-                        {detail.entry.body}
-                      </p>
-                    }
-                  >
-                    <ArticleMarkdown
-                      key={detail.entry.id}
-                      text={detail.entry.body}
-                      onEntry={onOpen}
-                      onHeadings={handleHeadings}
-                    />
-                  </Suspense>
-                </div>
-
-                {/* Bottom Action Strip */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-gray-50/50 px-5 py-4 sm:px-10">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={onLike}
-                      disabled={working}
-                      aria-pressed={!!detail.entry.liked}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-medium transition-all",
-                        detail.entry.liked
-                          ? "border-flame bg-flame/10 text-flame"
-                          : "border-gray-200 bg-white text-gray-700 hover:border-[#0052d9] hover:text-electric",
-                      )}
-                    >
-                      <Heart
-                        className={cn(
-                          "h-4 w-4",
-                          detail.entry.liked && "fill-current",
-                        )}
-                      />
-                      <span>{detail.entry.likes} 喜欢</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChat("帮我总结一下当前内容的核心观点和关键细节")
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-4 py-1.5 text-sm font-medium text-electric transition-colors hover:bg-blue-100/80"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      <span>和小潘聊聊这篇</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => void copyLink()}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900"
-                  >
-                    {copiedLink ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
-                        <span className="text-emerald-600">已复制链接</span>
-                      </>
-                    ) : (
-                      <>
-                        <Link2 className="h-3.5 w-3.5" />
-                        <span>复制链接</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </article>
-
-              {/* Prev / Next Navigation */}
-              {(prevEntry || nextEntry) && (
-                <nav
-                  aria-label="上下篇导航"
-                  className="grid gap-3 sm:grid-cols-2"
-                >
-                  {prevEntry ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpen(prevEntry.id)}
-                      className="group flex flex-col items-start rounded-xl border border-gray-200/90 bg-white p-4 text-left shadow-[0_1px_3px_rgba(15,23,42,0.03)] transition-all hover:border-[#0089db]"
-                    >
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-400 group-hover:text-[#0089db]">
-                        <ArrowLeft className="h-3 w-3" />
-                        上一篇
-                      </span>
-                      <span className="mt-1.5 line-clamp-1 text-sm font-semibold text-ink group-hover:text-electric">
-                        {prevEntry.title}
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="hidden sm:block" />
-                  )}
-
-                  {nextEntry && (
-                    <button
-                      type="button"
-                      onClick={() => onOpen(nextEntry.id)}
-                      className="group flex flex-col items-end rounded-xl border border-gray-200/90 bg-white p-4 text-right shadow-[0_1px_3px_rgba(15,23,42,0.03)] transition-all hover:border-[#0089db]"
-                    >
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-400 group-hover:text-[#0089db]">
-                        下一篇
-                        <ArrowRight className="h-3 w-3" />
-                      </span>
-                      <span className="mt-1.5 line-clamp-1 text-sm font-semibold text-ink group-hover:text-electric">
-                        {nextEntry.title}
-                      </span>
-                    </button>
-                  )}
+            </header>
+            {showToc && (
+              <details className="mobile-toc" ref={mobileToc}>
+                <summary>
+                  <List size={17} />
+                  文章目录 · {headings.length} 节<ChevronDown size={17} />
+                </summary>
+                <nav aria-label="文章目录" className="toc">
+                  {contents}
                 </nav>
+              </details>
+            )}
+            <div className="reader-body" ref={body} style={{ fontSize }}>
+              <ArticleMarkdown
+                text={entry.body}
+                onEntry={onOpen}
+                onHeadings={setHeadings}
+              />
+            </div>
+            <div className="reader-actions">
+              {actions}
+              {!draft && (
+                <button type="button" onClick={ask}>
+                  <Sparkles />
+                  问问小潘
+                </button>
               )}
-
-              {/* Replies / Discussion Card */}
-              <section
-                id="replies"
-                aria-label="评论与回复"
-                className="scroll-mt-24 overflow-hidden border-t-2 border-navy bg-white"
-              >
-                <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 sm:px-8">
-                  <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-                    <MessageCircle className="h-4 w-4 text-electric" />
-                    {isThread ? "讨论回复" : "一起聊聊"}
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
-                      {detail.replies.length}
-                    </span>
-                  </h2>
-                </div>
-
-                <div className="px-5 py-6 sm:px-8">
-                  {detail.replies.length === 0 ? (
-                    <p className="py-4 text-center text-sm text-gray-400">
-                      还没有回复。欢迎留下你的思考或提问。
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-gray-100">
-                      {detail.replies.map((r) => (
-                        <div
-                          key={r.id}
-                          className="flex gap-3.5 py-5 first:pt-0 last:pb-0"
-                        >
-                          <UserAvatar
-                            name={r.author}
-                            avatar={r.authorAvatar}
-                            size="sm"
-                            className="mt-0.5"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="mb-1.5 flex items-center gap-2 text-xs">
-                              <span className="font-semibold text-gray-900">
-                                {r.author}
-                              </span>
-                              {isThread && r.author === detail.entry.author && (
-                                <span className="text-electric">楼主</span>
-                              )}
-                              <span className="text-gray-400">
-                                {formatShortDate(r.created)}
-                              </span>
-                            </div>
-                            <Markdown text={r.body} onEntry={onOpen} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Composite Reply Box */}
-                  <form
-                    onSubmit={onSubmitReply}
-                    className="mt-6 rounded-xl border border-gray-200 bg-white transition-all focus-within:border-[#0052d9] focus-within:ring-2 focus-within:ring-[#0052d9]/10"
-                  >
-                    <textarea
-                      placeholder={
-                        user
-                          ? "分享你的想法…（支持 Markdown）"
-                          : "登录后，留下你的想法…"
-                      }
-                      value={reply}
-                      onChange={(e) => onReply(e.target.value)}
-                      maxLength={5000}
-                      rows={3}
-                      aria-label="回复内容"
-                      className="block w-full resize-none bg-transparent px-4 pb-2 pt-3 text-sm text-ink outline-none placeholder:text-gray-400"
-                    />
-                    <div className="flex items-center justify-between gap-3 border-t border-gray-100 bg-gray-50/50 px-3.5 py-2.5">
-                      <span className="text-xs text-crimson" role="alert">
-                        {replyError || (
-                          <span className="text-gray-400">
-                            支持 Markdown 与代码块
-                          </span>
-                        )}
-                      </span>
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={working || (!!user && !reply.trim())}
-                        className="rounded-lg bg-electric px-4 text-white hover:bg-[#003cab]"
-                      >
-                        {working ? (
-                          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Send className="h-3.5 w-3.5" />
-                        )}
-                        {user ? "发送回复" : "登录后回复"}
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              </section>
-            </main>
-
-            {/* Right Sticky Sidebar (Desktop): Interactive TOC + Reading Controls */}
-            <aside className="hidden space-y-5 lg:sticky lg:top-24 lg:block lg:self-start">
-              {!isThread && headings.length >= 2 && (
-                <section className="side-section">
-                  <h2 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                    <List className="h-3.5 w-3.5 text-electric" />
-                    文章目录
-                  </h2>
-                  <nav
-                    aria-label="文章目录"
-                    className="max-h-[52vh] space-y-0.5 overflow-y-auto border-l border-gray-100"
-                  >
-                    {headings.map((h) => {
-                      const active = activeId === h.id;
-                      return (
-                        <button
-                          key={h.id}
-                          type="button"
-                          onClick={() => scrollToHeading(h.id)}
-                          className={cn(
-                            "-ml-px block w-full truncate border-l-2 py-1.5 pr-2 text-left text-xs transition-colors",
-                            h.level === 3 ? "pl-5" : "pl-3",
-                            active
-                              ? "border-[#0052d9] font-semibold text-electric"
-                              : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900",
-                          )}
-                          title={h.text}
-                        >
-                          {h.text}
-                        </button>
-                      );
-                    })}
-                  </nav>
-                </section>
-              )}
-
-              {/* Compact reading progress & quick actions */}
-              <section className="side-section">
-                <div className="mb-2 flex items-center justify-between text-xs text-gray-500">
-                  <span>阅读进度</span>
-                  <span className="font-mono font-semibold text-ink">
-                    {Math.round(progress * 100)}%
+            </div>
+          </article>
+          {!thread && (previous || next) && (
+            <nav className="reader-neighbors" aria-label="上下篇导航">
+              {previous && (
+                <a
+                  className="surface"
+                  href={entryUrl(previous.id)}
+                  onClick={(e) => follow(e, () => onOpen(previous.id))}
+                >
+                  <span>
+                    <ArrowLeft />
+                    上一篇
                   </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#0089db] to-[#001eb0] transition-[width] duration-150"
-                    style={{ width: `${progress * 100}%` }}
-                  />
-                </div>
-
-                <div className="mt-4 space-y-1.5 border-t border-gray-100 pt-3">
-                  <button
-                    type="button"
-                    onClick={onLike}
-                    disabled={working}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
-                      detail.entry.liked
-                        ? "bg-flame/10 text-flame"
-                        : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
-                    )}
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Heart
-                        className={cn(
-                          "h-3.5 w-3.5",
-                          detail.entry.liked && "fill-current",
-                        )}
-                      />
-                      喜欢这篇
-                    </span>
-                    <span>{detail.entry.likes}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      document
-                        .getElementById("replies")
-                        ?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      去评论区
-                    </span>
-                    <span>{detail.replies.length}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onChat("帮我解释一下当前内容的核心观点")}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-electric transition-colors hover:bg-blue-50"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    问小潘这篇
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      window.scrollTo({ top: 0, behavior: "smooth" })
-                    }
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900"
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                    回到顶部
-                  </button>
-                </div>
-              </section>
-            </aside>
-          </div>
-        </>
+                  <strong>{previous.title}</strong>
+                </a>
+              )}
+              {next && (
+                <a
+                  className="surface next-note"
+                  href={entryUrl(next.id)}
+                  onClick={(e) => follow(e, () => onOpen(next.id))}
+                >
+                  <span>
+                    下一篇
+                    <ArrowRight />
+                  </span>
+                  <strong>{next.title}</strong>
+                </a>
+              )}
+            </nav>
+          )}
+          {!draft && (
+            <Replies
+              {...replyProps}
+              user={user}
+              working={working}
+              entry={entry}
+              replies={replies}
+              onOpen={onOpen}
+            />
+          )}
+        </div>
+        <aside className="reader-side">
+          <section className="surface side-panel">
+            {showToc && (
+              <>
+                <h2>
+                  <List />
+                  文章目录
+                </h2>
+                <nav aria-label="文章目录" className="toc" ref={toc}>
+                  {contents}
+                </nav>
+              </>
+            )}
+            <div className="reader-status">
+              阅读进度 <strong>{progress}%</strong>
+            </div>
+            <div className="reader-buttons">
+              {actions}
+              {!draft && (
+                <button type="button" onClick={ask}>
+                  <Sparkles />
+                  问问小潘
+                </button>
+              )}
+              <button type="button" onClick={() => jump("")}>
+                <ArrowUp />
+                回到顶部
+              </button>
+            </div>
+          </section>
+        </aside>
+      </div>
+      {progress > 5 && (
+        <button
+          className="reader-top"
+          onClick={() => jump("")}
+          aria-label="回到顶部"
+        >
+          <ArrowUp size={20} />
+        </button>
       )}
-    </div>
+    </main>
+  );
+}
+
+function Replies({
+  entry,
+  replies,
+  user,
+  onOpen,
+  working,
+  reply,
+  replyError,
+  onReply,
+  onSubmitReply,
+}: Pick<
+  Props,
+  | "user"
+  | "onOpen"
+  | "working"
+  | "reply"
+  | "replyError"
+  | "onReply"
+  | "onSubmitReply"
+> & { entry: Entry; replies: Reply[] }) {
+  const tooLong =
+    reply.length > 2500 &&
+    new TextEncoder().encode(reply.trim()).length > 10000;
+  return (
+    <section
+      id="replies"
+      aria-label="评论与回复"
+      className="surface reader-replies"
+    >
+      <h2>
+        <MessageCircle size={19} />
+        {entry.kind === "thread" ? "讨论回复" : "一起聊聊"}{" "}
+        {entry.replyCount > 0 && <span>{entry.replyCount}</span>}
+      </h2>
+      {replies.length === 0 && <p>还没有回复。欢迎留下你的想法或问题。</p>}
+      {replies.map((r) => (
+        <div key={r.id} className="reader-comment">
+          <UserAvatar name={r.author} avatar={r.authorAvatar} size="sm" />
+          <div>
+            <div className="entry-meta">
+              <strong>{r.author}</strong>
+              {entry.kind === "thread" && r.author === entry.author && (
+                <span>楼主</span>
+              )}
+              <time dateTime={r.created}>{formatDate(r.created)}</time>
+            </div>
+            <ArticleMarkdown text={r.body} onEntry={onOpen} />
+          </div>
+        </div>
+      ))}
+      <form className="reply-form" onSubmit={onSubmitReply}>
+        <textarea
+          aria-label="回复内容"
+          placeholder={user ? "分享你的想法…" : "登录后，留下你的想法…"}
+          value={reply}
+          onChange={(e) => onReply(e.target.value)}
+          rows={3}
+          maxLength={5000}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              (e.metaKey || e.ctrlKey) &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        <div>
+          {replyError || tooLong ? (
+            <p role="alert">{tooLong ? "回复不能超过 10 KB" : replyError}</p>
+          ) : (
+            <span>支持 Markdown 和代码块</span>
+          )}
+          <button
+            type="submit"
+            className="station-button"
+            disabled={working || tooLong || (!!user && !reply.trim())}
+          >
+            {working ? (
+              <LoaderCircle size={16} className="animate-spin" />
+            ) : (
+              <Send size={16} />
+            )}
+            {user ? "发送回复" : "登录后回复"}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }

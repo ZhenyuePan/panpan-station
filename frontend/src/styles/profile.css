@@ -1,0 +1,239 @@
+.about-layout {
+  position: relative;
+  margin-top: -26px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(278px, 26vw, 328px);
+  gap: 22px;
+}
+.about-bio {
+  display: flex;
+  align-items: flex-start;
+  gap: 34px;
+  padding: clamp(26px, 3vw, 44px);
+}
+.bio-avatar {
+  width: clamp(100px, 11vw, 150px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  flex-shrink: 0;
+  border-radius: 24%;
+  transform: rotate(-3deg);
+  box-shadow: 0 4px 15px #0e234023;
+}
+.about-bio h2 {
+  font-size: clamp(24px, 2.2vw, 32px);
+  font-weight: 750;
+  color: var(--heading);
+}
+.about-bio p {
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.95;
+}
+.bio-actions {
+  margin-top: 24px;
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.interests,
+.about-notes {
+  padding: 28px;
+}
+.interests h2,
+.about-notes h2 {
+  font-size: 19px;
+}
+.about-project {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: clamp(180px, 23%, 276px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(22px, 3vw, 42px);
+  padding: 26px;
+}
+.about-project .station-cover {
+  min-height: 145px;
+  height: 100%;
+  border-radius: 12px;
+}
+.about-project h2 {
+  color: var(--heading);
+  font-size: 20px;
+  font-weight: 720;
+}
+.about-project p {
+  font-size: 15px;
+  line-height: 1.9;
+  max-width: 48em;
+  margin-top: 8px;
+}
+.about-project .station-link {
+  margin-top: 8px;
+}
+.interests > div {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 0;
+}
+.interests > div:last-child {
+  padding-bottom: 0;
+}
+.interests p {
+  line-height: 1.65;
+  margin-top: 4px;
+}
+.interests > div + div {
+  border-top: 1px solid var(--line);
+}
+.interests > div > svg {
+  color: var(--station-accent);
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  background: var(--tint);
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+.interests h3,
+.about-notes strong {
+  font-size: 16px;
+  color: var(--heading);
+  font-weight: 650;
+}
+.interests p,
+.about-notes time {
+  font-size: 14px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.about-notes a:not(.station-link) {
+  display: grid;
+  grid-template-columns: 95px 1fr 18px;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 0;
+  border-block-start: 1px solid var(--line);
+}
+.about-notes a:hover strong,
+.about-notes a svg {
+  color: var(--station-accent);
+}
+.life-invite {
+  color: white;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  justify-content: flex-end;
+  min-height: 220px;
+  background:
+    linear-gradient(transparent, #061d3eeb),
+    url(/art/linboli.webp) center/cover;
+  border-radius: var(--round);
+  padding: 24px;
+  transition: transform 0.2s;
+}
+.life-invite strong {
+  font-size: 23px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.life-invite > span:last-child {
+  font-size: 14px;
+}
+.life-invite:hover {
+  transform: translateY(-3px);
+}
+.life-archive {
+  background:
+    linear-gradient(90deg, #041531db, #081c4855 60%, transparent),
+    url(/art/linboli.webp) center center/cover,
+    #142e51;
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  padding: 110px 0;
+  color: white;
+}
+.life-archive .station-eyebrow,
+.life-invite .station-eyebrow {
+  color: #90edff;
+}
+.life-archive h1 {
+  font-size: clamp(40px, 5vw, 72px);
+  font-weight: 750;
+  margin: 12px 0 24px;
+}
+.life-archive h1 + p,
+.life-archive .station-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: white;
+  border: 1px solid #ffffff5e;
+  background: #071c4466;
+  border-radius: 24px;
+  font-size: 14px;
+  padding: 8px 18px;
+}
+.life-archive h1 + p {
+  border: none;
+  padding: 0;
+  color: #96eaff;
+  font-weight: 650;
+  background: none;
+}
+.life-archive p + p {
+  margin: 12px 0 24px;
+  max-width: 22em;
+  line-height: 1.9;
+}
+.life-archive .station-link:hover {
+  background: #0a234d;
+}
+@media (max-width: 1050px) {
+  .about-bio {
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+@media (max-width: 780px) {
+  .about-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .about-bio,
+  .about-project,
+  .interests,
+  .about-notes {
+    padding: 22px;
+  }
+  .about-project {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .about-project .station-cover {
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 2.45;
+  }
+  .about-notes a:not(.station-link) {
+    grid-template-columns: 1fr 18px;
+    gap: 5px;
+  }
+  .about-notes time {
+    grid-column: 1/-1;
+  }
+  .bio-actions {
+    gap: 14px;
+  }
+  .about-bio .station-button {
+    padding-inline: 16px;
+  }
+  .life-archive {
+    background-position: 45% center;
+  }
+}

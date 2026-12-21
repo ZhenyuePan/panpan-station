@@ -1,3 +1,5 @@
+import { memo } from "react";
+import { follow } from "@/lib/routes";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -13,13 +15,18 @@ export function createMarkdownComponents(
         rel="noopener noreferrer"
         onClick={(e) => {
           if (href?.startsWith("/?entry=")) {
-            e.preventDefault();
-            onEntry(new URL(href, location.origin).searchParams.get("entry")!);
+            const id = new URL(href, location.origin).searchParams.get("entry");
+            if (id) follow(e, () => onEntry(id));
           }
         }}
       >
         {children}
       </a>
+    ),
+    table: ({ children }) => (
+      <div className="markdown-table">
+        <table>{children}</table>
+      </div>
     ),
     img: ({ src, alt }) => (
       <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" />
@@ -27,7 +34,7 @@ export function createMarkdownComponents(
   };
 }
 
-export default function Markdown({
+function Markdown({
   text,
   onEntry,
   className,
@@ -47,3 +54,5 @@ export default function Markdown({
     </div>
   );
 }
+
+export default memo(Markdown);

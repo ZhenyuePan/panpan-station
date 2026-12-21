@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import {
   lazy,
   Suspense,
@@ -15,18 +14,19 @@ import type {
   AdminUser,
   Draft,
   Entry,
-  Reply,
-  Section,
   SiteConfig,
   SiteStats,
   User,
 } from "./types";
+import { useCatalog } from "./hooks/useCatalog";
+import { useNavigation } from "./hooks/useNavigation";
+import { useDraft } from "./hooks/useDraft";
+import { conversation, readEvents, type ChatMessage } from "./lib/chat";
+import { useDetail } from "./hooks/useDetail";
 import HomeView from "./views/Home";
 import Navbar, { navItems } from "./components/Navbar";
 import Footer from "./components/Footer";
-import MiniBot from "./components/MiniBot";
-import FrameLines from "./components/p3r/FrameLines";
-import PageBackdrop from "./components/PageBackdrop";
+import Mascot from "./components/Mascot";
 import { useReducedMotion } from "./hooks/useMediaQuery";
 import { useOnceOpened } from "./hooks/useOnceOpened";
 
@@ -42,52 +42,39 @@ const LoginDialog = lazy(() => import("./components/LoginDialog"));
 const ProfileDialog = lazy(() => import("./components/ProfileDialog"));
 const EditorDialog = lazy(() => import("./components/EditorDialog"));
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
-
-const SECTIONS: Section[] = [
-  "home",
-  "blog",
-  "forum",
-  "about",
-  "life",
-  "dashboard",
-];
-const pathSection = (): Section => {
-  const raw = location.pathname.slice(1);
-  if (raw === "projects") return "blog";
-  const id = raw as Section;
-  return SECTIONS.includes(id) ? id : "home";
+const toolLabels: Record<string, string> = {
+  search_content: "检索站内内容",
+  read_content: "阅读文章",
+  navigate: "站内导航",
+  draft_article: "整理博客草稿",
 };
-const blank = (kind: "article" | "thread"): Draft => ({
-  kind,
-  title: "",
-  body: "",
-  tags: kind === "thread" ? "闲聊" : "",
-  status: "draft",
-});
 
 export default function App() {
-  const [section, setSection] = useState<Section>(pathSection);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [threads, setThreads] = useState<Entry[]>([]);
+  const {
+    section,
+    entryId,
+    filters,
+    homeMode,
+    navigate,
+    openEntry,
+    backToList,
+    changeFilters,
+  } = useNavigation();
+  const { detail, detailError, getDetail } = useDetail(entryId);
+  const articles = useCatalog("articles");
+  const discussions = useCatalog("threads");
+  const entries = articles.items;
+  const threads = discussions.items;
+  const refresh = () =>
+    Promise.all([articles.refresh(), discussions.refresh()]);
+  const currentEntry = useRef(entryId);
+  currentEntry.current = entryId;
   const [user, setUser] = useState<User | null>(null);
   const [config, setConfig] = useState<SiteConfig>({
     qqEnabled: false,
     agentMode: "local",
     model: "",
   });
-  const [loadError, setLoadError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [entryId, setEntryId] = useState<string | null>(
-    new URLSearchParams(location.search).get("entry"),
-  );
-  const [detail, setDetail] = useState<{
-    entry: Entry;
-    replies: Reply[];
-  } | null>(null);
-  const [detailError, setDetailError] = useState("");
-  const [query, setQuery] = useState("");
-  const [tag, setTag] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [login, setLogin] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -101,10 +88,23 @@ export default function App() {
   const [agentStatus, setAgentStatus] = useState("");
   const [chatError, setChatError] = useState("");
   const [toolNames, setToolNames] = useState<string[]>([]);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [editorError, setEditorError] = useState("");
-  const [preview, setPreview] = useState(false);
-  const [savedLocal, setSavedLocal] = useState(false);
+  const {
+    draft,
+    setDraft,
+    begin,
+    close,
+    dirty,
+    savedLocal,
+    preview,
+    setPreview,
+    editorError,
+    setEditorError,
+    editingWithGuide,
+    setEditingWithGuide,
+  } = useDraft();
+  const pendingCompose = useRef<Draft["kind"] | null>(null);
+  const hasEditor = useRef(false);
+  hasEditor.current = !!draft;
   const [stats, setStats] = useState<SiteStats | null>(null);
   const [admin, setAdmin] = useState<AdminData | null>(null);
   const [adminError, setAdminError] = useState("");
@@ -112,11 +112,6 @@ export default function App() {
   const [replyError, setReplyError] = useState("");
   const [toast, setToast] = useState("");
   const reduced = useReducedMotion();
-  const [homeMode, setHomeMode] = useState<"welcome" | "dive" | "loop">(() =>
-    new URLSearchParams(location.search).get("skip_intro") === "true"
-      ? "loop"
-      : "welcome",
-  );
   const [homeRevealed, setHomeRevealed] = useState(false);
   const chatController = useRef<AbortController | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -125,73 +120,6 @@ export default function App() {
   const loginMounted = useOnceOpened(login);
   const profileMounted = useOnceOpened(profileOpen);
   const editorMounted = useOnceOpened(!!draft);
-
-  const refresh = useCallback(async () => {
-    setLoadError("");
-    try {
-      const [a, t, u, c] = await Promise.all([
-        api<Entry[]>("/articles"),
-        api<Entry[]>("/threads"),
-        api<User | null>("/me"),
-        api<SiteConfig>("/config"),
-      ]);
-      setEntries(a);
-      setThreads(t);
-      setUser(u);
-      setConfig(c);
-    } catch (e) {
-      setLoadError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const getDetail = useCallback(async (id: string) => {
-    try {
-      setDetail(
-        await api<{ entry: Entry; replies: Reply[] }>(
-          "/entries/" + encodeURIComponent(id),
-        ),
-      );
-    } catch (e) {
-      setDetailError((e as Error).message);
-    }
-  }, []);
-
-  const navigate = useCallback((s: Section) => {
-    if (
-      s === "home" &&
-      location.pathname === "/" &&
-      !new URLSearchParams(location.search).has("entry")
-    ) {
-      window.scrollTo({ top: 0, behavior: "instant" });
-      return;
-    }
-    if (s === "home") setHomeMode("dive");
-    setSection(s);
-    setEntryId(null);
-    setDetail(null);
-    setDetailError("");
-    setQuery("");
-    setTag("");
-    history.pushState(null, "", s === "home" ? "/" : "/" + s);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, []);
-
-  const openEntry = useCallback(
-    (id: string) => {
-      setEntryId(id);
-      setDetail(null);
-      setDetailError("");
-      setReply("");
-      setReplyError("");
-      setSearchOpen(false);
-      history.pushState(null, "", "/?entry=" + encodeURIComponent(id));
-      window.scrollTo({ top: 0, behavior: "instant" });
-      void getDetail(id);
-    },
-    [getDetail],
-  );
 
   const refreshAdmin = useCallback(async () => {
     setAdminError("");
@@ -211,61 +139,51 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    const controller = new AbortController();
+    const signal = controller.signal;
+    // Authentication, configuration and each feed fail independently.
+    api<User | null>("/me", { signal })
+      .then((u) => {
+        if (!signal.aborted) setUser(u);
+      })
+      .catch(() => {});
+    api<SiteConfig>("/config", { signal })
+      .then((c) => {
+        if (!signal.aborted) setConfig(c);
+      })
+      .catch(() => {});
     const visitedKey = "panpan-visited";
-    if (!sessionStorage.getItem(visitedKey)) {
-      sessionStorage.setItem(visitedKey, "1");
+    let firstVisit = false;
+    try {
+      firstVisit = !sessionStorage.getItem(visitedKey);
+      if (firstVisit) sessionStorage.setItem(visitedKey, "1");
+    } catch {
+      // Private browsing can block storage. A read-only count is enough.
+      firstVisit = false;
+    }
+    if (firstVisit) {
       api<SiteStats>("/visit", { method: "POST", body: "{}" })
         .then(setStats)
         .catch(() => void refreshStats());
     } else {
       void refreshStats();
     }
-    return () => chatController.current?.abort();
-  }, [refresh, refreshStats]);
+    return () => {
+      controller.abort();
+      chatController.current?.abort();
+    };
+  }, [refreshStats]);
 
   useEffect(() => {
-    if (entryId) void getDetail(entryId);
-    // Deep link on first paint only; later opens fetch in openEntry/popstate.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    setSearchOpen(false);
+    setReply("");
+    setReplyError("");
+    if (section !== "home" || entryId) setHomeRevealed(false);
+  }, [entryId, section]);
 
   useEffect(() => {
     if (section === "dashboard" && user?.role === "admin") void refreshAdmin();
   }, [section, user, refreshAdmin]);
-
-  useEffect(() => {
-    const pop = () => {
-      const id = new URLSearchParams(location.search).get("entry");
-      setHomeMode(
-        new URLSearchParams(location.search).get("skip_intro") === "true"
-          ? "loop"
-          : "dive",
-      );
-      setSection(pathSection());
-      setEntryId(id);
-      setDetail(null);
-      setDetailError("");
-      if (id) void getDetail(id);
-      window.scrollTo({ top: 0, behavior: "instant" });
-    };
-    const restoration = history.scrollRestoration;
-    history.scrollRestoration = "manual";
-    window.addEventListener("popstate", pop);
-    return () => {
-      window.removeEventListener("popstate", pop);
-      history.scrollRestoration = restoration;
-    };
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.motion = reduced ? "reduced" : "full";
-  }, [reduced]);
-
-  useEffect(() => {
-    document.documentElement.dataset.view =
-      section === "home" && !entryId ? "home" : "page";
-  }, [section, entryId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -274,37 +192,43 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
-    if (!draft) return;
-    setSavedLocal(false);
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem("panpan-draft", JSON.stringify(draft));
-        setSavedLocal(true);
-      } catch {
-        setSavedLocal(false);
-      }
-    }, 700);
-    return () => clearTimeout(timer);
-  }, [draft]);
-
-  useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || login || draft || profileOpen)
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        if (document.querySelector(".guide-shell[open]")) return;
         setSearchOpen((v) => !v);
         return;
       }
-      if (e.key !== "Escape") return;
-      if (login || searchOpen || draft || chatOpen) return;
-      if (entryId) navigate(detail?.entry.kind === "thread" ? "forum" : "blog");
+      if (e.key !== "Escape" || searchOpen || chatOpen) return;
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest('input, textarea, [contenteditable="true"]')
+      )
+        return;
+      if (entryId)
+        backToList(detail?.entry.kind === "thread" ? "forum" : "blog");
       else if (section !== "home") navigate("home");
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [navigate, login, searchOpen, draft, chatOpen, entryId, detail, section]);
+  }, [
+    navigate,
+    backToList,
+    login,
+    profileOpen,
+    searchOpen,
+    draft,
+    chatOpen,
+    entryId,
+    detail,
+    section,
+  ]);
 
   useEffect(() => {
-    mainRef.current?.focus({ preventScroll: true });
+    if (!document.querySelector('[role="dialog"]'))
+      mainRef.current?.focus({ preventScroll: true });
   }, [section, entryId]);
 
   useEffect(() => {
@@ -320,36 +244,23 @@ export default function App() {
     document.title = label + " · 潘潘的小站";
   }, [section, detail]);
 
-  function startDraft(kind: "article" | "thread", existing?: Entry) {
+  function startDraft(kind: Draft["kind"], existing?: Entry) {
     if (!user) {
+      pendingCompose.current = kind;
       setLogin(true);
       return;
     }
-    setEditorError("");
-    setPreview(false);
-    if (existing) {
-      setDraft({
-        id: existing.id,
-        kind: existing.kind,
-        title: existing.title,
-        body: existing.body,
-        tags: existing.tags,
-        status: existing.status,
-      });
-      return;
-    }
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem("panpan-draft") || "null",
-      ) as Draft | null;
-      if (saved && saved.kind === kind && !saved.id) {
-        setDraft(saved);
-        return;
-      }
-    } catch {
-      /* invalid local draft */
-    }
-    setDraft(blank(kind));
+    setChatOpen(false);
+    begin(user, kind, existing);
+  }
+
+  function resumeComposer(owner: User) {
+    const kind = pendingCompose.current;
+    pendingCompose.current = null;
+    if (!kind || (kind === "article" && owner.role !== "admin")) return false;
+    setChatOpen(false);
+    begin(owner, kind);
+    return true;
   }
 
   async function saveDraft(status: string) {
@@ -358,12 +269,14 @@ export default function App() {
     setEditorError("");
     try {
       const { id, ...body } = draft;
-      const e = await api<Entry>(id ? "/entries/" + id : "/entries", {
-        method: id ? "PUT" : "POST",
-        body: JSON.stringify({ ...body, status }),
-      });
-      setDraft(null);
-      localStorage.removeItem("panpan-draft");
+      const e = await api<Entry>(
+        id ? "/entries/" + encodeURIComponent(id) : "/entries",
+        {
+          method: id ? "PUT" : "POST",
+          body: JSON.stringify({ ...body, status }),
+        },
+      );
+      close(true);
       setToast(
         status === "published"
           ? "已发布，新的灵感上线了！"
@@ -371,8 +284,10 @@ export default function App() {
       );
       await refresh();
       if (user?.role === "admin") void refreshAdmin();
-      if (status === "published") openEntry(e.id);
-      else navigate("dashboard");
+      if (status === "published") {
+        if (currentEntry.current === e.id) void getDetail(e.id);
+        else openEntry(e.id);
+      } else navigate("dashboard");
     } catch (e) {
       setEditorError((e as Error).message);
     } finally {
@@ -393,6 +308,7 @@ export default function App() {
       setLogin(false);
       setLoginKey("");
       setToast("欢迎回家，潘潘");
+      if (!resumeComposer(u)) navigate("dashboard");
     } catch (e) {
       setLoginError((e as Error).message);
     } finally {
@@ -421,6 +337,8 @@ export default function App() {
         mode === "register" ? `欢迎加入小站，${u.name}` : `欢迎回来，${u.name}`,
       );
       if (mode === "register") void refreshStats();
+      resumeComposer(u);
+      if (entryId) void getDetail(entryId);
     } catch (e) {
       setLoginError((e as Error).message);
     } finally {
@@ -431,8 +349,13 @@ export default function App() {
   async function logout() {
     try {
       await api("/auth/logout", { method: "POST" });
+      resetChat();
+      setChatOpen(false);
       setUser(null);
       setAdmin(null);
+      if (detail?.entry.status === "draft" || section === "dashboard")
+        navigate("blog");
+      else if (entryId) void getDetail(entryId);
       setToast("已退出登录");
     } catch (e) {
       setToast((e as Error).message);
@@ -445,19 +368,19 @@ export default function App() {
       setLogin(true);
       return;
     }
-    if (!entryId) return;
+    if (!entryId || working || !reply.trim()) return;
     setWorking(true);
     setReplyError("");
     try {
-      await api("/entries/" + entryId + "/replies", {
+      await api("/entries/" + encodeURIComponent(entryId) + "/replies", {
         method: "POST",
         body: JSON.stringify({ body: reply }),
       });
-      setReply("");
+      if (currentEntry.current === entryId) setReply("");
       await getDetail(entryId);
-      void refresh();
+      void (detail?.entry.kind === "thread" ? discussions : articles).refresh();
     } catch (e) {
-      setReplyError((e as Error).message);
+      if (currentEntry.current === entryId) setReplyError((e as Error).message);
     } finally {
       setWorking(false);
     }
@@ -471,12 +394,12 @@ export default function App() {
     if (!entryId || working) return;
     setWorking(true);
     try {
-      await api("/entries/" + entryId + "/like", {
+      await api("/entries/" + encodeURIComponent(entryId) + "/like", {
         method: "POST",
         body: "{}",
       });
       await getDetail(entryId);
-      void refresh();
+      void (detail?.entry.kind === "thread" ? discussions : articles).refresh();
     } catch (e) {
       setToast((e as Error).message);
     } finally {
@@ -536,7 +459,7 @@ export default function App() {
   }
 
   async function sendChat(text = chatInput) {
-    if (!text.trim() || thinking) return;
+    if (!text.trim() || chatController.current) return;
     setChatOpen(true);
     setChatInput("");
     setChatError("");
@@ -558,76 +481,71 @@ export default function App() {
           "X-Panpan-Request": "1",
         },
         body: JSON.stringify({
-          messages: next.slice(-10),
-          entryId: detail?.entry.id || "",
+          messages: conversation(next),
+          entryId: editingWithGuide ? "" : detail?.entry.id || "",
         }),
         signal: controller.signal,
       });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "暂时连不上小潘");
-      }
-      const reader = res.body!.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let boundary;
-        while ((boundary = buffer.indexOf("\n\n")) >= 0) {
-          const packet = buffer.slice(0, boundary);
-          buffer = buffer.slice(boundary + 2);
-          const event = packet
-            .split("\n")
-            .find((l) => l.startsWith("event:"))
-            ?.slice(6)
-            .trim();
-          const line = packet.split("\n").find((l) => l.startsWith("data:"));
-          if (!line) continue;
-          const data = JSON.parse(line.slice(5));
-          if (event === "status") setAgentStatus(data.message);
-          if (event === "tool") {
-            const label: Record<string, string> = {
-              search_content: "检索站内内容",
-              read_content: "阅读文章",
-              navigate: "前往工作室区域",
-              draft_article: "整理博客草稿",
-            };
-            setToolNames((old) => [...old, label[data.name] || data.name]);
-            setAgentStatus(label[data.name] || "正在处理…");
-          }
-          if (event === "action") {
-            if (data.type === "navigate") {
-              const target = data.target === "projects" ? "blog" : data.target;
-              if (["blog", "forum", "about"].includes(target)) navigate(target);
-            }
-            if (data.type === "draft" && user?.role === "admin") {
-              setDraft({
-                kind: "article",
-                title: data.title,
-                body: data.body,
-                tags: data.tags,
-                status: "draft",
-              });
-              setToast("小潘已准备好草稿，等你检查");
-            }
-          }
-          if (event === "answer")
-            setMessages((old) => [
-              ...old,
-              { role: "assistant", content: data.text },
-            ]);
-          if (event === "error") throw new Error(data.message);
+      for await (const event of readEvents(res)) {
+        if (controller.signal.aborted) return;
+        const { name, data } = event;
+        if (name === "status") setAgentStatus(data.message);
+        if (name === "tool") {
+          const label = toolLabels[data.name] || "正在处理…";
+          setToolNames((old) => [...old, label]);
+          setAgentStatus(label);
         }
+        if (name === "action") {
+          if (data.type === "navigate" && !hasEditor.current) {
+            const target = data.target === "projects" ? "blog" : data.target;
+            if (target === "blog" || target === "forum" || target === "about")
+              navigate(target);
+          }
+          if (data.type === "draft" && user?.role === "admin") {
+            if (hasEditor.current) {
+              setMessages((old) => [
+                ...old,
+                {
+                  role: "assistant",
+                  content: "## " + data.title + "\n\n" + data.body,
+                },
+              ]);
+            } else {
+              if (
+                begin(user, "article", undefined, {
+                  kind: "article",
+                  title: data.title,
+                  body: data.body,
+                  tags: data.tags,
+                  status: "draft",
+                })
+              ) {
+                setChatOpen(false);
+                setToast("小潘已准备好草稿，等你检查");
+              }
+            }
+          }
+        }
+        if (name === "answer")
+          setMessages((old) => [
+            ...old,
+            { role: "assistant", content: data.text },
+          ]);
+        if (name === "error") throw new Error(data.message);
       }
     } catch (e) {
-      if ((e as Error).name !== "AbortError")
-        setChatError((e as Error).message);
+      if (!controller.signal.aborted)
+        setChatError(
+          e instanceof TypeError
+            ? "网络连接中断，请稍后重试"
+            : (e as Error).message,
+        );
     } finally {
-      setThinking(false);
-      setAgentStatus("");
-      chatController.current = null;
+      if (chatController.current === controller) {
+        setThinking(false);
+        setAgentStatus("");
+        chatController.current = null;
+      }
     }
   }
 
@@ -638,23 +556,35 @@ export default function App() {
 
   const resetChat = () => {
     chatController.current?.abort();
+    chatController.current = null;
+    setChatInput("");
+    setThinking(false);
     setMessages([]);
     setToolNames([]);
     setChatError("");
     setAgentStatus("");
   };
 
-  const overMedia =
-    !entryId &&
-    (section === "home" || section === "about" || section === "life");
-
+  const overMedia = !entryId && section !== "dashboard";
+  const backTarget =
+    detail?.entry.kind === "thread" ||
+    (!detail && history.state?.list === "forum")
+      ? "forum"
+      : "blog";
   return (
     <div className="relative flex min-h-screen flex-col">
-      {!entryId && (section === "about" || section === "life") && (
-        <FrameLines />
-      )}
+      <a
+        href="#station-main"
+        className="skip-content"
+        onClick={(e) => {
+          e.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        跳到主要内容
+      </a>
       <Navbar
-        section={section}
+        section={entryId ? backTarget : section}
         entryId={entryId}
         user={user}
         overMedia={overMedia}
@@ -664,22 +594,27 @@ export default function App() {
         onSearch={() => setSearchOpen(true)}
         onLogin={() => setLogin(true)}
         onProfile={() => setProfileOpen(true)}
-        onLogout={() => void logout()}
       />
 
-      <div ref={mainRef} tabIndex={-1} className="flex-1 outline-none">
+      <div
+        id="station-main"
+        ref={mainRef}
+        tabIndex={-1}
+        className="min-w-0 flex-1 outline-none"
+      >
         <Suspense
           fallback={
-            <>
-              <PageBackdrop />
-              <p className="relative z-10 flex min-h-screen items-center justify-center text-sm text-ink/60">
-                正在打开…
-              </p>
-            </>
+            <div className="route-pending" role="status">
+              <span />
+              正在打开…
+            </div>
           }
         >
           {entryId ? (
             <EntryDetail
+              key={entryId}
+              onRetry={() => void getDetail(entryId)}
+              onTag={(tag) => navigate(backTarget, { tag })}
               detail={detail}
               detailError={detailError}
               siblings={detail?.entry.kind === "thread" ? threads : entries}
@@ -694,18 +629,19 @@ export default function App() {
               onEdit={() =>
                 detail && startDraft(detail.entry.kind, detail.entry)
               }
-              onBack={() =>
-                navigate(detail?.entry.kind === "thread" ? "forum" : "blog")
-              }
+              onBack={() => backToList(backTarget)}
               onOpen={openEntry}
             />
           ) : section === "home" ? (
             <HomeView
               mode={homeMode}
-              loadError={loadError}
+              loadError={articles.error}
+              onRetry={() => void refresh()}
+              forumError={discussions.error}
+              forumLoading={discussions.loading}
               entries={entries}
               threads={threads}
-              loading={loading}
+              loading={articles.loading}
               navigate={navigate}
               openEntry={openEntry}
               onChat={openChat}
@@ -715,34 +651,24 @@ export default function App() {
             />
           ) : section === "blog" ? (
             <Blog
-              entries={entries}
-              loading={loading}
-              loadError={loadError}
-              query={query}
-              onQuery={setQuery}
-              tag={tag}
-              onTag={setTag}
+              catalog={articles}
+              filters={filters}
+              onFilter={changeFilters}
               onOpen={openEntry}
-              onRetry={() => void refresh()}
               onCompose={() => startDraft("article")}
               onNavigate={navigate}
               user={user}
             />
           ) : section === "forum" ? (
             <Forum
-              threads={threads}
-              loading={loading}
-              loadError={loadError}
-              query={query}
-              onQuery={setQuery}
-              tag={tag}
-              onTag={setTag}
+              catalog={discussions}
+              filters={filters}
+              onFilter={changeFilters}
               onOpen={openEntry}
-              onRetry={() => void refresh()}
               onCompose={() => startDraft("thread")}
             />
           ) : section === "about" ? (
-            <About onNavigate={navigate} />
+            <About onNavigate={navigate} entries={entries} onOpen={openEntry} />
           ) : section === "life" ? (
             <Life onNavigate={navigate} />
           ) : (
@@ -770,26 +696,26 @@ export default function App() {
         <Footer onNavigate={navigate} stats={stats} />
       )}
 
-      {!chatOpen && (!!entryId || section !== "home" || homeRevealed) && (
-        <button
-          className={cn(
-            "station-bot fixed bottom-6 right-6 z-[950] flex items-center gap-2.5 rounded-full border border-blue-200/90 bg-white/95 py-2 pl-3 pr-4 text-sm font-medium text-gray-800 shadow-[0_8px_28px_-6px_rgba(0,82,217,0.28)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-[#0052d9] hover:text-[#0052d9] hover:shadow-[0_12px_32px_-6px_rgba(0,82,217,0.36)]",
-            entryId && "compact",
-            (entryId || section !== "home") && "hidden md:flex",
-          )}
-          aria-label="打开小潘助手"
-          onClick={() => openChat()}
-        >
-          <MiniBot />
-          <span>小潘助手</span>
-        </button>
+      {(!!entryId || section !== "home" || homeRevealed) && (
+        <Mascot
+          open={chatOpen}
+          home={!entryId && section === "home"}
+          reading={!!entryId}
+          thinking={thinking}
+          answers={messages.filter((m) => m.role === "assistant").length}
+          reduced={reduced}
+          onOpen={() => openChat()}
+        />
       )}
 
       <Suspense fallback={null}>
         {chatMounted && (
           <AgentSheet
             open={chatOpen}
-            onOpenChange={setChatOpen}
+            onOpenChange={(v) => {
+              setChatOpen(v);
+              if (!v) setEditingWithGuide(false);
+            }}
             config={config}
             messages={messages}
             input={chatInput}
@@ -802,8 +728,12 @@ export default function App() {
             error={chatError}
             tools={toolNames}
             reading={detail?.entry ?? null}
-            onOpen={openEntry}
-            reduced={reduced}
+            onOpen={(id) => {
+              setChatOpen(false);
+              setEditingWithGuide(false);
+              openEntry(id);
+            }}
+            editing={editingWithGuide}
           />
         )}
         {searchMounted && (
@@ -819,7 +749,14 @@ export default function App() {
         {loginMounted && (
           <LoginDialog
             open={login}
-            onOpenChange={setLogin}
+            onOpenChange={(open) => {
+              setLogin(open);
+              if (!open) {
+                pendingCompose.current = null;
+                setLoginError("");
+                setLoginKey("");
+              }
+            }}
             config={config}
             value={loginKey}
             onValue={setLoginKey}
@@ -847,16 +784,23 @@ export default function App() {
         )}
         {editorMounted && (
           <EditorDialog
-            draft={draft}
+            draft={editingWithGuide && chatOpen ? null : draft}
+            dirty={dirty}
+            canAssist={config.agentMode === "deepseek"}
             onChange={setDraft}
-            onClose={() => setDraft(null)}
+            onClose={() => {
+              if (!working) close();
+            }}
             onSave={(status) => void saveDraft(status)}
-            onOpen={openEntry}
-            onAgent={() =>
+            onOpen={(id) => {
+              if (close()) openEntry(id);
+            }}
+            onAgent={() => {
+              setEditingWithGuide(true);
               openChat(
                 "帮我润色这段内容：\n" + (draft?.body.slice(0, 2400) || ""),
-              )
-            }
+              );
+            }}
             working={working}
             error={editorError}
             preview={preview}
@@ -868,7 +812,7 @@ export default function App() {
 
       {toast && (
         <div
-          className="fixed bottom-24 left-1/2 z-[1300] flex -translate-x-1/2 items-center gap-2 rounded-md bg-navy px-5 py-2.5 text-sm text-white shadow-xl"
+          className="pointer-events-none fixed bottom-24 left-1/2 z-[1300] flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-2xl bg-navy px-5 py-2.5 text-sm text-white shadow-xl"
           role="status"
         >
           <Check className="h-4 w-4 text-aqua" />

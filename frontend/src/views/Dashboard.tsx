@@ -58,7 +58,7 @@ export default function Dashboard({
   const bannedCount = users.filter((u) => u.banned).length;
 
   return (
-    <main className="relative z-10 mx-auto min-h-screen max-w-5xl px-4 pb-24 pt-24 sm:px-6">
+    <main className="dashboard relative z-10 mx-auto min-h-screen max-w-5xl px-4 pb-24 pt-24 sm:px-6">
       <p className="p3r-display mb-3 text-[10px] text-[#0052d9]">
         Just for panpan
       </p>
@@ -150,14 +150,16 @@ export default function Dashboard({
               <Plus className="h-4 w-4" />
               开始写作
             </Button>
-            <Button
-              variant="outline"
-              className="rounded-lg border-gray-200 text-ink hover:bg-tide-100"
-              onClick={onAgent}
-            >
-              <Sparkles className="h-4 w-4 text-[#0052d9]" />
-              和小潘一起写
-            </Button>
+            {config.agentMode === "deepseek" && (
+              <Button
+                variant="outline"
+                className="rounded-lg border-gray-200 text-ink hover:bg-tide-100"
+                onClick={onAgent}
+              >
+                <Sparkles className="h-4 w-4 text-[#0052d9]" />
+                和小潘一起写
+              </Button>
+            )}
             <Button
               variant="outline"
               disabled={working}
